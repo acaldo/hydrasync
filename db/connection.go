@@ -18,32 +18,44 @@ type DBManager struct {
 func NewDBManager() (*DBManager, error) {
 	log := logger.WithName("db")
 
+	// Validar variables requeridas
+	vars := []string{
+		"REMOTE_DB_HOST", "REMOTE_DB_PORT", "REMOTE_DB_USER", "REMOTE_DB_PASSWORD", "REMOTE_DB_NAME",
+		"LOCAL_DB_HOST", "LOCAL_DB_PORT", "LOCAL_DB_USER", "LOCAL_DB_PASSWORD", "LOCAL_DB_NAME",
+	}
+
+	for _, v := range vars {
+		if os.Getenv(v) == "" {
+			return nil, fmt.Errorf("variable de entorno requerida no encontrada: %s", v)
+		}
+	}
+
 	remoteDSN := fmt.Sprintf(
 		"host=%s port=%s user=%s password=%s dbname=%s sslmode=disable",
-		getEnv("REMOTE_DB_HOST", "db"),
-		getEnv("REMOTE_DB_PORT", "5432"),
-		getEnv("REMOTE_DB_USER", "myuser"),
-		getEnv("REMOTE_DB_PASSWORD", "mypassword"),
-		getEnv("REMOTE_DB_NAME", "mydb2"),
+		os.Getenv("REMOTE_DB_HOST"),
+		os.Getenv("REMOTE_DB_PORT"),
+		os.Getenv("REMOTE_DB_USER"),
+		os.Getenv("REMOTE_DB_PASSWORD"),
+		os.Getenv("REMOTE_DB_NAME"),
 	)
 
 	localDSN := fmt.Sprintf(
 		"host=%s port=%s user=%s password=%s dbname=%s sslmode=disable",
-		getEnv("LOCAL_DB_HOST", "db"),
-		getEnv("LOCAL_DB_PORT", "5432"),
-		getEnv("LOCAL_DB_USER", "myuser"),
-		getEnv("LOCAL_DB_PASSWORD", "mypassword"),
-		getEnv("LOCAL_DB_NAME", "mydb"),
+		os.Getenv("LOCAL_DB_HOST"),
+		os.Getenv("LOCAL_DB_PORT"),
+		os.Getenv("LOCAL_DB_USER"),
+		os.Getenv("LOCAL_DB_PASSWORD"),
+		os.Getenv("LOCAL_DB_NAME"),
 	)
 
-	log.V(1).Info("Conectando a BD remota", "host", getEnv("REMOTE_DB_HOST", "db"), "db", getEnv("REMOTE_DB_NAME", "mydb2"))
+	log.V(1).Info("Conectando a BD remota", "host", os.Getenv("REMOTE_DB_HOST"), "db", os.Getenv("REMOTE_DB_NAME"))
 	remoteDB, err := sql.Open("postgres", remoteDSN)
 	if err != nil {
 		log.Error(err, "Error abriendo conexión remota")
 		return nil, fmt.Errorf("error abriendo conexión remota: %w", err)
 	}
 
-	log.V(1).Info("Conectando a BD local", "host", getEnv("LOCAL_DB_HOST", "db"), "db", getEnv("LOCAL_DB_NAME", "mydb"))
+	log.V(1).Info("Conectando a BD local", "host", os.Getenv("LOCAL_DB_HOST"), "db", os.Getenv("LOCAL_DB_NAME"))
 	localDB, err := sql.Open("postgres", localDSN)
 	if err != nil {
 		remoteDB.Close()
@@ -70,9 +82,4 @@ func (m *DBManager) Close() {
 	log.Info("Conexiones cerradas")
 }
 
-func getEnv(key, fallback string) string {
-	if v := os.Getenv(key); v != "" {
-		return v
-	}
-	return fallback
-}
+
