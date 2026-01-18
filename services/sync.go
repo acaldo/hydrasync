@@ -1,0 +1,93 @@
+package services
+
+import (
+	"context"
+	"fmt"
+
+	"db-sync/config"
+	"db-sync/db"
+	"db-sync/logger"
+	"db-sync/utils"
+)
+
+// Sync ejecuta la sincronización de un schema basándose en la configuración YAML
+func Sync(ctx context.Context, dbManager *db.DBManager, schema string) (string, error) {
+	log := logger.WithName("sync").WithValues("schema", schema)
+
+	// Obtener configuración del schema
+	schemaConfig, ok := config.GetSchemaConfig(schema)
+	if !ok {
+		err := fmt.Errorf("schema '%s' no configurado en config.yml", schema)
+		log.Error(err, "Schema no encontrado")
+		return "", err
+	}
+
+	// Verificar conexiones
+	if err := dbManager.Remote.PingContext(ctx); err != nil {
+		log.Error(err, "No se pudo conectar a BD remota")
+		return "", fmt.Errorf("no se pudo conectar a BD remota: %w", err)
+	}
+	if err := dbManager.Local.PingContext(ctx); err != nil {
+		log.Error(err, "No se pudo conectar a BD local")
+		return "", fmt.Errorf("no se pudo conectar a BD local: %w", err)
+	}
+
+	log.Info("Conexiones verificadas")
+
+	// Obtener lista de tablas del schema
+	tables, err := utils.GetSchemaTables(ctx, dbManager.Remote, schema)
+	if err != nil {
+		log.Error(err, "Error obteniendo tablas")
+		return "", fmt.Errorf("error obteniendo tablas: %w", err)
+	}
+
+	// Construir tareas de sincronización
+	var tasks []utils.TableTask
+	var skippedTables []string
+
+	for _, table := range tables {
+		// Verificar si la tabla está excluida
+		if schemaConfig.IsTableExcluded(table) {
+			skippedTables = append(skippedTables, table)
+			log.V(1).Info("Tabla ignorada", "table", table)
+			continue
+		}
+
+		tasks = append(tasks, utils.TableTask{
+			Schema: schema,
+			Table:  table,
+			Filter: schemaConfig.GetTableFilter(table),
+		})
+	}
+
+	log.Info("Iniciando sincronización", "tablas", len(tasks), "ignoradas", len(skippedTables))
+
+	// Sincronizar en paralelo con workers
+	results := utils.SyncTablesParallel(ctx, dbManager.Remote, dbManager.Local, tasks, 0)
+
+	// Procesar resultados
+	var syncedCount, errorCount, totalRows int
+	var errors []string
+
+	for _, r := range results {
+		if r.Error != nil {
+			errorCount++
+			errors = append(errors, fmt.Sprintf("%s: %v", r.Table, r.Error))
+			log.Error(r.Error, "Error en tabla", "table", r.Table)
+		} else {
+			syncedCount++
+			totalRows += r.RowCount
+		}
+	}
+
+	result := fmt.Sprintf("Sincronizadas: %d tablas (%d filas), Ignoradas: %d, Errores: %d",
+		syncedCount, totalRows, len(skippedTables), errorCount)
+
+	if errorCount > 0 {
+		log.Error(fmt.Errorf("%d errores", errorCount), "Sincronización con errores", "errors", errors)
+		return result, fmt.Errorf("errores: %v", errors)
+	}
+
+	log.Info("Sincronización completada", "tablas", syncedCount, "filas", totalRows)
+	return result, nil
+}
