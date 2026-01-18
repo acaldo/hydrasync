@@ -6,9 +6,9 @@ services:
     container_name: my_postgres
     restart: unless-stopped
     environment:
-      POSTGRES_USER: myuser
-      POSTGRES_PASSWORD: mypassword
-      POSTGRES_DB: mydb
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
     ports:
       - "5432:5432"
     volumes:
@@ -33,18 +33,16 @@ services:
     volumes:
       - ./:/app
     environment:
-      # DB remota (para pruebas usa mydb2)
-      REMOTE_DB_HOST: db
-      REMOTE_DB_PORT: "5432"
-      REMOTE_DB_USER: myuser
-      REMOTE_DB_PASSWORD: mypassword
-      REMOTE_DB_NAME: mydb2
-      # DB local (la del servicio db)
-      LOCAL_DB_HOST: db
-      LOCAL_DB_PORT: "5432"
-      LOCAL_DB_USER: myuser
-      LOCAL_DB_PASSWORD: mypassword
-      LOCAL_DB_NAME: mydb
+      REMOTE_DB_HOST: ${REMOTE_DB_HOST}
+      REMOTE_DB_PORT: ${REMOTE_DB_PORT}
+      REMOTE_DB_USER: ${REMOTE_DB_USER}
+      REMOTE_DB_PASSWORD: ${REMOTE_DB_PASSWORD}
+      REMOTE_DB_NAME: ${REMOTE_DB_NAME}
+      LOCAL_DB_HOST: ${LOCAL_DB_HOST}
+      LOCAL_DB_PORT: ${LOCAL_DB_PORT}
+      LOCAL_DB_USER: ${LOCAL_DB_USER}
+      LOCAL_DB_PASSWORD: ${LOCAL_DB_PASSWORD}
+      LOCAL_DB_NAME: ${LOCAL_DB_NAME}
     depends_on:
       - db
     command: ["sh", "-c", "go mod tidy && go run main.go"]

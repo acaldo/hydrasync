@@ -77,10 +77,19 @@ schemas:
     filters: {}
 ```
 
-### Variables de Entorno
+### Variables de Entorno (.env)
+
+Copiar el archivo de ejemplo y configurar:
+
+```bash
+cp .env-example .env
+```
 
 | Variable | Default | Descripción |
 |----------|---------|-------------|
+| `POSTGRES_USER` | myuser | Usuario PostgreSQL |
+| `POSTGRES_PASSWORD` | mypassword | Password PostgreSQL |
+| `POSTGRES_DB` | mydb | BD principal |
 | `REMOTE_DB_HOST` | db | Host BD remota |
 | `REMOTE_DB_PORT` | 5432 | Puerto BD remota |
 | `REMOTE_DB_USER` | myuser | Usuario BD remota |
@@ -91,6 +100,8 @@ schemas:
 | `LOCAL_DB_USER` | myuser | Usuario BD local |
 | `LOCAL_DB_PASSWORD` | mypassword | Password BD local |
 | `LOCAL_DB_NAME` | mydb | Nombre BD local |
+
+> ⚠️ El archivo `.env` está en `.gitignore` y no se commitea al repositorio.
 
 ## Uso
 

@@ -3,6 +3,7 @@ package handlers
 import (
 	"encoding/json"
 	"net/http"
+	"time"
 
 	"db-sync/config"
 	"db-sync/db"
@@ -14,10 +15,11 @@ type SchemaHandler struct {
 }
 
 type Response struct {
-	Status  string `json:"status"`
-	Schema  string `json:"schema,omitempty"`
-	Message string `json:"message,omitempty"`
-	Error   string `json:"error,omitempty"`
+	Status   string `json:"status"`
+	Schema   string `json:"schema,omitempty"`
+	Message  string `json:"message,omitempty"`
+	Duration string `json:"duration,omitempty"`
+	Error    string `json:"error,omitempty"`
 }
 
 func NewSchemaHandler(dbManager *db.DBManager) *SchemaHandler {
@@ -39,25 +41,34 @@ func (h *SchemaHandler) SyncHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Medir tiempo de ejecución
+	start := time.Now()
+
 	// Ejecutar sincronización
 	result, err := services.Sync(r.Context(), h.DB, schema)
+
+	// Calcular duración
+	duration := time.Since(start)
+	durationStr := formatDuration(duration)
 
 	if err != nil {
 		w.WriteHeader(http.StatusInternalServerError)
 		json.NewEncoder(w).Encode(Response{
-			Status:  "error",
-			Schema:  schema,
-			Message: result,
-			Error:   err.Error(),
+			Status:   "error",
+			Schema:   schema,
+			Message:  result,
+			Duration: durationStr,
+			Error:    err.Error(),
 		})
 		return
 	}
 
 	w.WriteHeader(http.StatusOK)
 	json.NewEncoder(w).Encode(Response{
-		Status:  "success",
-		Schema:  schema,
-		Message: result,
+		Status:   "success",
+		Schema:   schema,
+		Message:  result,
+		Duration: durationStr,
 	})
 }
 
@@ -71,4 +82,14 @@ func formatSchemas() string {
 		result += s
 	}
 	return result
+}
+
+func formatDuration(d time.Duration) string {
+	if d < time.Second {
+		return d.Round(time.Millisecond).String()
+	}
+	if d < time.Minute {
+		return d.Round(time.Millisecond).String()
+	}
+	return d.Round(time.Second).String()
 }
