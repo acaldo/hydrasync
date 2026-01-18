@@ -48,11 +48,14 @@ db-stack/
 │   └── logger.go           # Logging estructurado con logr
 │
 ├── init-db/
-│   └── init-multiple-dbs.sh # Script para crear mydb2
+│   └── struct.sql          # Estructura de la base de datos
+│   └── init-db.sh          # Script para cargar estructura
 │
 └── docs/
     └── FUNCTIONS.md        # Documentación de funciones
 ```
+
+> ⚠️ El archivo `struct.sql` está en `.gitignore` y no se commitea al repositorio.
 
 ## Configuración
 
