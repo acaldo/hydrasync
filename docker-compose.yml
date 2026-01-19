@@ -11,6 +11,8 @@ services:
       POSTGRES_DB: ${POSTGRES_DB}
     ports:
       - "5432:5432"
+    networks:
+      - isurgob_net
     volumes:
       - db_data:/var/lib/postgresql/data
       - ./init-db:/docker-entrypoint-initdb.d
@@ -19,6 +21,8 @@ services:
     image: adminer:latest
     container_name: my_adminer
     restart: unless-stopped
+    networks:
+      - isurgob_net
     ports:
       - "8080:8080"
     depends_on:
@@ -43,9 +47,15 @@ services:
       LOCAL_DB_USER: ${LOCAL_DB_USER}
       LOCAL_DB_PASSWORD: ${LOCAL_DB_PASSWORD}
       LOCAL_DB_NAME: ${LOCAL_DB_NAME}
+    networks:
+      - isurgob_net
     depends_on:
       - db
     command: ["sh", "-c", "go mod tidy && go run main.go"]
+
+networks:
+  isurgob_net:
+    external: true
 
 volumes:
   db_data:
