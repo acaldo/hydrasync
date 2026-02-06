@@ -5,15 +5,8 @@
 
 schemas:
   sam:
-    excluded:
-      - audit_consulta
-      - sis_usuario_acc
-      - sis_usuario_acc_err
-    filters:
-      sis_grupo: "WHERE gru_id = 1"
-      sis_grupo_proceso: "WHERE gru_id = 1"
-      sis_usuario_sistema: "WHERE usr_id = 100"
-      sis_usuario_proceso: "WHERE usr_id = 100"
+    excluded: []
+    filters: {}
 
   fin:
     excluded: []
