@@ -18,39 +18,37 @@ type Config struct {
 	Schemas map[string]SchemaConfig `yaml:"schemas"`
 }
 
-var cfg *Config
-
-// Load carga la configuración desde el archivo YAML
-func Load(path string) error {
+// Load carga la configuración desde el archivo YAML y retorna una instancia
+func Load(path string) (*Config, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return fmt.Errorf("error leyendo config: %w", err)
+		return nil, fmt.Errorf("error leyendo config: %w", err)
 	}
 
-	cfg = &Config{}
-	if err := yaml.Unmarshal(data, cfg); err != nil {
-		return fmt.Errorf("error parseando YAML: %w", err)
+	c := &Config{}
+	if err := yaml.Unmarshal(data, c); err != nil {
+		return nil, fmt.Errorf("error parseando YAML: %w", err)
 	}
 
-	return nil
+	return c, nil
 }
 
 // GetSchemaConfig obtiene la configuración de un schema específico
-func GetSchemaConfig(schema string) (SchemaConfig, bool) {
-	if cfg == nil {
+func (c *Config) GetSchemaConfig(schema string) (SchemaConfig, bool) {
+	if c == nil {
 		return SchemaConfig{}, false
 	}
-	sc, ok := cfg.Schemas[schema]
+	sc, ok := c.Schemas[schema]
 	return sc, ok
 }
 
 // GetAvailableSchemas retorna los schemas configurados
-func GetAvailableSchemas() []string {
-	if cfg == nil {
+func (c *Config) GetAvailableSchemas() []string {
+	if c == nil {
 		return nil
 	}
-	schemas := make([]string, 0, len(cfg.Schemas))
-	for s := range cfg.Schemas {
+	schemas := make([]string, 0, len(c.Schemas))
+	for s := range c.Schemas {
 		schemas = append(schemas, s)
 	}
 	return schemas

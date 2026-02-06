@@ -29,3 +29,7 @@ db-sync
 
 # SQL
 *.sql
+
+#Agents
+.agents/
+.agent/
