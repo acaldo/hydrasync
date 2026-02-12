@@ -1,340 +1,117 @@
-# Documentación de Funciones - DB-Sync
-
-## Paquete `logger`
-
-### `Init`
-
-```go
-func Init(verbosity int)
-```
-
-**Propósito:** Inicializa el logger global con el nivel de verbosity especificado.
-
-**Parámetros:**
-- `verbosity`: Nivel de detalle (0=info, 1=debug, 2=trace)
-
----
-
-### `Get`
-
-```go
-func Get() logr.Logger
-```
-
-**Propósito:** Retorna el logger global. Si no fue inicializado, lo inicializa con verbosity 0.
-
----
-
-### `WithName`
-
-```go
-func WithName(name string) logr.Logger
-```
-
-**Propósito:** Retorna un logger con nombre para identificar el componente.
-
-**Ejemplo:**
-```go
-log := logger.WithName("sync")
-log.Info("mensaje")  // Output: sync "msg"="mensaje"
-```
-
----
-
-### `WithValues`
-
-```go
-func WithValues(keysAndValues ...interface{}) logr.Logger
-```
-
-**Propósito:** Retorna un logger con valores adicionales que se incluyen en cada mensaje.
-
-**Ejemplo:**
-```go
-log := logger.WithValues("schema", "sam")
-log.Info("sync")  // Output: "msg"="sync" "schema"="sam"
-```
-
----
-
-## Paquete `config`
-
-### Tipos
-
-```go
-type SchemaConfig struct {
-    Excluded []string          `yaml:"excluded"`
-    Filters  map[string]string `yaml:"filters"`
-}
-
-type Config struct {
-    Schemas map[string]SchemaConfig `yaml:"schemas"`
-}
-```
-
----
-
-### `Load`
-
-```go
-func Load(path string) error
-```
-
-**Propósito:** Carga la configuración desde un archivo YAML.
-
-**Parámetros:**
-- `path`: Ruta al archivo (ej: `"config.yml"`)
-
----
-
-### `GetSchemaConfig`
-
-```go
-func GetSchemaConfig(schema string) (SchemaConfig, bool)
-```
-
-**Propósito:** Obtiene la configuración de un schema específico.
-
-**Retorna:**
-- `SchemaConfig`: Configuración del schema
-- `bool`: `true` si existe, `false` si no
-
----
-
-### `GetAvailableSchemas`
-
-```go
-func GetAvailableSchemas() []string
-```
-
-**Propósito:** Retorna los nombres de todos los schemas configurados.
-
----
-
-### `SchemaConfig.IsTableExcluded`
-
-```go
-func (sc SchemaConfig) IsTableExcluded(table string) bool
-```
-
-**Propósito:** Verifica si una tabla está en la lista de excluidas.
-
----
-
-### `SchemaConfig.GetTableFilter`
-
-```go
-func (sc SchemaConfig) GetTableFilter(table string) string
-```
-
-**Propósito:** Obtiene el filtro WHERE para una tabla (vacío si no tiene).
-
----
-
-## Paquete `utils`
-
-### Constantes
-
-```go
-const (
-    DefaultWorkers = 0      // 0 = auto (runtime.NumCPU())
-    BatchSize      = 1000   // Filas por batch insert
-    ChannelBuffer  = 25     // Buffer del canal de workers
-)
-```
-
----
-
-### `GetSchemaTables`
-
-```go
-func GetSchemaTables(ctx context.Context, db *sql.DB, schema string) ([]string, error)
-```
-
-**Propósito:** Obtiene la lista de tablas (`BASE TABLE`) de un schema.
-
-**Query:**
-```sql
-SELECT table_name FROM information_schema.tables 
-WHERE table_schema = $1 AND table_type = 'BASE TABLE'
-```
-
----
-
-### `SyncTableOptimized`
-
-```go
-func SyncTableOptimized(ctx context.Context, remoteDB, localDB *sql.DB, schema, table, filter string) (int, error)
-```
-
-**Propósito:** Sincroniza una tabla con batch inserts optimizados.
-
-**Flujo:**
-1. SELECT desde BD remota (con filtro si aplica)
-2. DELETE en BD local (si no hay filtro)
-3. Acumula filas en batch de 1000
-4. INSERT batch con `ON CONFLICT DO NOTHING`
-5. Commit transacción
-
----
-
-### `executeBatchInsert`
-
-```go
-func executeBatchInsert(ctx context.Context, tx *sql.Tx, schema, table string, columns []string, batch [][]interface{}) error
-```
-
-**Propósito:** Ejecuta INSERT con múltiples VALUES en un solo query.
-
-**Query generado:**
-```sql
-INSERT INTO schema.table (col1, col2) 
-VALUES ($1, $2), ($3, $4), ...
-ON CONFLICT DO NOTHING
-```
-
----
-
-### `SyncTablesParallel`
-
-```go
-func SyncTablesParallel(ctx context.Context, remoteDB, localDB *sql.DB, tasks []TableTask, numWorkers int) []SyncResult
-```
-
-**Propósito:** Sincroniza múltiples tablas en paralelo con goroutines.
-
-**Arquitectura:**
-```
-Main ──► taskChan ──┬──► Worker 1 ──┐
-                    ├──► Worker 2 ──┼──► resultChan ──► Main
-                    └──► Worker N ──┘
-```
-
----
-
-## Paquete `services`
-
-### `Sync`
-
-```go
-func Sync(ctx context.Context, dbManager *db.DBManager, schema string) (string, error)
-```
-
-**Propósito:** Punto de entrada para sincronizar un schema completo.
-
-**Flujo:**
-1. Obtiene configuración del schema desde YAML
-2. Verifica conexiones a BD
-3. Lista tablas del schema
-4. Filtra excluidas y construye tareas
-5. Ejecuta `SyncTablesParallel`
-6. Retorna resumen de resultados
+# Documentación de Funciones - DB-Sync (v2)
+
+## Arquitectura de Capas
+
+El proyecto sigue una estructura de **Limpia / Por Capas**:
+1. **API**: Handlers HTTP y contratos de entrada/salida.
+2. **Service**: Orquestación de la lógica de negocio.
+3. **Repository**: Operaciones de bajo nivel sobre la base de datos.
+4. **DB**: Infraestructura, conexiones y dialectos.
 
 ---
 
 ## Paquete `db`
 
-### `DBManager`
+### `Dialect` (Interfaz)
+Define el comportamiento específico de cada motor de base de datos.
+- `GetDSN(cfg ConnectionConfig) string`: Genera el connection string.
+- `GetTablesQuery(schema string) (string, []any)`: Query para listar tablas.
+- `Placeholder(i int) string`: Estilo de parámetros ($1, ?).
+- `QuoteIdentifier(name string) string`: Commillas para nombres de tablas/columnas.
 
-```go
-type DBManager struct {
-    Remote *sql.DB  // BD origen (mydb2)
-    Local  *sql.DB  // BD destino (mydb)
+### `DBManager` (Interfaz)
+Abstrae el manejo de las conexiones remota y local.
+- `Remote()`: Retorna el `*sql.DB` de origen.
+- `Local()`: Retorna el `*sql.DB` de destino.
+- `RemoteDialect()` / `LocalDialect()`: Retorna el dialecto de cada conexión.
+
+---
+
+## Paquete `repository`
+
+### `ProcessParallel[T, R any]` (Genérico)
+Worker pool genérico sincronizado con `context.Context`.
+- Soporta cancelación inmediata.
+- Maneja `backpressure` mediante canales.
+- Retorna resultados parciales si el contexto expira.
+
+---
+
+## Paquete `service`
+
+### `SyncService`
+Orquestador que utiliza el `DBManager` y el `ConfigProvider` para ejecutar la sincronización.
+- Valida la existencia del schema en la configuración.
+- Obtiene la lista de tablas mediante el dialecto correspondiente.
+- Lanza el proceso paralelo de sincronización.
+
+---
+
+## Paquete `api`
+
+### `Response[T any]` (Genérico)
+Contrato estándar para todas las respuestas de la API.
+```json
+{
+  "status": "success",
+  "data": { ... },
+  "duration": "1s"
 }
 ```
 
 ---
 
-### `NewDBManager`
+## Flujo de Datos
 
-```go
-func NewDBManager() (*DBManager, error)
-```
-
-**Propósito:** Crea conexiones a BD remota y local usando variables de entorno.
-
----
-
-### `Close`
-
-```go
-func (m *DBManager) Close()
-```
-
-**Propósito:** Cierra ambas conexiones.
+1. `api.SyncHandler` recibe el request.
+2. `service.Sync` orquesta la validación y obtención de tablas.
+3. `repository.ProcessParallel` distribuye las tareas entre workers.
+4. `repository.SyncTableOptimized` ejecuta la transferencia usando `db.Dialect`.
 
 ---
 
-## Paquete `handlers`
-
-### `SyncHandler`
-
-```go
-func (h *SchemaHandler) SyncHandler(w http.ResponseWriter, r *http.Request)
-```
-
-**Propósito:** Handler HTTP para `GET /sync/{schema}`.
-
-**Respuestas:**
-- `200 OK`: Sincronización exitosa
-- `400 Bad Request`: Schema no configurado
-- `500 Internal Error`: Error durante sincronización
-
----
-
-## Diagrama de Flujo Completo
+## Arquitectura de Flujo
 
 ```
 ┌─────────────────────────────────────────────────────────────────┐
-│                     GET /sync/fin                               │
+│                     GET /sync/{schema}                          │
 └─────────────────────────────────────────────────────────────────┘
                               │
                               ▼
 ┌─────────────────────────────────────────────────────────────────┐
-│                  handlers.SyncHandler()                         │
+│                    api.SyncHandler()                            │
 │  - Valida schema existe en config.yml                           │
-│  - Llama a services.Sync()                                      │
+│  - Ejecuta service.Sync()                                       │
 └─────────────────────────────────────────────────────────────────┘
                               │
                               ▼
 ┌─────────────────────────────────────────────────────────────────┐
-│                    services.Sync()                              │
-│  - config.GetSchemaConfig("fin")                                │
-│  - utils.GetSchemaTables() → lista de tablas                    │
+│                    service.Sync()                               │
+│  - Obtiene config.GetSchemaConfig()                             │
+│  - repository.GetSchemaTables() → lista de tablas               │
 │  - Filtra excluidas, aplica filters                             │
-│  - Construye []TableTask                                        │
+│  - Ejecuta repository.SyncTablesParallel()                      │
 └─────────────────────────────────────────────────────────────────┘
                               │
                               ▼
 ┌─────────────────────────────────────────────────────────────────┐
-│               utils.SyncTablesParallel()                        │
+│            repository.SyncTablesParallel()                      │
 │  ┌──────────┐  ┌──────────┐  ┌──────────┐                       │
-│  │ Worker 0 │  │ Worker 1 │  │ Worker N │  (N = NumCPU)         │
+│  │ Worker 0 │  │ Worker 1 │  │ Worker N │  (Generic Pool)       │
 │  └────┬─────┘  └────┬─────┘  └────┬─────┘                       │
 │       │             │             │                             │
 │       ▼             ▼             ▼                             │
 │  ┌─────────────────────────────────────┐                        │
-│  │   utils.SyncTableOptimized()        │                        │
-│  │  - SELECT * FROM remota.tabla       │                        │
-│  │  - Batch 1000 filas                 │                        │
-│  │  - INSERT INTO local.tabla          │                        │
+│  │   repository.SyncTableOptimized()    │                        │
+│  │  - SELECT usando remote db.Dialect   │                        │
+│  │  - Batching de 1000 filas            │                        │
+│  │  - INSERT usando local db.Dialect    │                        │
 │  └─────────────────────────────────────┘                        │
 └─────────────────────────────────────────────────────────────────┘
                               │
                               ▼
 ┌─────────────────────────────────────────────────────────────────┐
 │                     Respuesta JSON                              │
-│  {"status":"success","schema":"fin","message":"..."}            │
+│  {"status":"success","data":"{schema}","message":"..."}         │
 └─────────────────────────────────────────────────────────────────┘
 ```
-
----
-
-## Logging Levels
-
-| Level | Método | Cuándo usar |
-|-------|--------|-------------|
-| Info | `log.Info()` | Eventos importantes (inicio, fin, totales) |
-| Error | `log.Error()` | Errores que requieren atención |
-| Debug | `log.V(1).Info()` | Detalles de operaciones |
-| Trace | `log.V(2).Info()` | Cada batch, cada fila (muy verbose) |

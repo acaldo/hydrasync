@@ -15,7 +15,21 @@ type SchemaConfig struct {
 
 // Config configuración completa de la aplicación
 type Config struct {
+	Engines []string                `yaml:"engines"`
 	Schemas map[string]SchemaConfig `yaml:"schemas"`
+}
+
+// IsEngineSupported verifica si un motor de BD está soportado
+func (c *Config) IsEngineSupported(engine string) bool {
+	if c == nil || engine == "" {
+		return false
+	}
+	for _, e := range c.Engines {
+		if e == engine {
+			return true
+		}
+	}
+	return false
 }
 
 // Load carga la configuración desde el archivo YAML y retorna una instancia

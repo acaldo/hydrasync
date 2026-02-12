@@ -74,3 +74,27 @@ func TestGetAvailableSchemas(t *testing.T) {
 		t.Error("No se encontraron todos los schemas esperados")
 	}
 }
+
+func TestIsEngineSupported(t *testing.T) {
+	cfg := &Config{
+		Engines: []string{"postgres", "mysql"},
+	}
+
+	tests := []struct {
+		engine string
+		want   bool
+	}{
+		{"postgres", true},
+		{"mysql", true},
+		{"sqlite", false},
+		{"", false},
+		{"oracle", false},
+	}
+
+	for _, tt := range tests {
+		got := cfg.IsEngineSupported(tt.engine)
+		if got != tt.want {
+			t.Errorf("IsEngineSupported(%s) = %v; want %v", tt.engine, got, tt.want)
+		}
+	}
+}

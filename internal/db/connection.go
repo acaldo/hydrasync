@@ -6,6 +6,7 @@ import (
 
 	"db-sync/internal/logger"
 
+	_ "github.com/go-sql-driver/mysql"
 	_ "github.com/lib/pq"
 )
 
@@ -13,25 +14,33 @@ import (
 type DBManager interface {
 	Remote() *sql.DB
 	Local() *sql.DB
+	RemoteDialect() Dialect
+	LocalDialect() Dialect
 	Close()
 }
 
 // dbManager implementa la interfaz DBManager.
 type dbManager struct {
-	remote *sql.DB
-	local  *sql.DB
+	remote        *sql.DB
+	local         *sql.DB
+	remoteDialect Dialect
+	localDialect  Dialect
 }
 
-func (m *dbManager) Remote() *sql.DB { return m.remote }
-func (m *dbManager) Local() *sql.DB  { return m.local }
+func (m *dbManager) Remote() *sql.DB      { return m.remote }
+func (m *dbManager) Local() *sql.DB       { return m.local }
+func (m *dbManager) RemoteDialect() Dialect { return m.remoteDialect }
+func (m *dbManager) LocalDialect() Dialect  { return m.localDialect }
 
 // Config contiene los parámetros de conexión para las bases de datos.
 type Config struct {
+	RemoteType     string
 	RemoteHost     string
 	RemotePort     string
 	RemoteUser     string
 	RemotePassword string
 	RemoteDBName   string
+	LocalType      string
 	LocalHost      string
 	LocalPort      string
 	LocalUser      string
@@ -43,34 +52,45 @@ type Config struct {
 func NewDBManager(cfg Config) (DBManager, error) {
 	log := logger.WithName("db")
 
-	remoteDSN := fmt.Sprintf(
-		"host=%s port=%s user=%s password=%s dbname=%s sslmode=disable",
-		cfg.RemoteHost, cfg.RemotePort, cfg.RemoteUser, cfg.RemotePassword, cfg.RemoteDBName,
-	)
+	remoteDialect := GetDialect(cfg.RemoteType)
+	localDialect := GetDialect(cfg.LocalType)
 
-	localDSN := fmt.Sprintf(
-		"host=%s port=%s user=%s password=%s dbname=%s sslmode=disable",
-		cfg.LocalHost, cfg.LocalPort, cfg.LocalUser, cfg.LocalPassword, cfg.LocalDBName,
-	)
+	remoteDSN := remoteDialect.GetDSN(ConnectionConfig{
+		Host:     cfg.RemoteHost,
+		Port:     cfg.RemotePort,
+		User:     cfg.RemoteUser,
+		Password: cfg.RemotePassword,
+		DBName:   cfg.RemoteDBName,
+	})
 
-	log.V(1).Info("Conectando a BD remota", "host", cfg.RemoteHost, "db", cfg.RemoteDBName)
-	remoteDB, err := sql.Open("postgres", remoteDSN)
+	localDSN := localDialect.GetDSN(ConnectionConfig{
+		Host:     cfg.LocalHost,
+		Port:     cfg.LocalPort,
+		User:     cfg.LocalUser,
+		Password: cfg.LocalPassword,
+		DBName:   cfg.LocalDBName,
+	})
+
+	log.V(1).Info("Conectando a BD remota", "engine", remoteDialect.Name(), "host", cfg.RemoteHost)
+	remoteDB, err := sql.Open(remoteDialect.DriverName(), remoteDSN)
 	if err != nil {
-		return nil, fmt.Errorf("error abriendo conexión remota: %w", err)
+		return nil, fmt.Errorf("error abriendo conexión remota (%s): %w", remoteDialect.Name(), err)
 	}
 
-	log.V(1).Info("Conectando a BD local", "host", cfg.LocalHost, "db", cfg.LocalDBName)
-	localDB, err := sql.Open("postgres", localDSN)
+	log.V(1).Info("Conectando a BD local", "engine", localDialect.Name(), "host", cfg.LocalHost)
+	localDB, err := sql.Open(localDialect.DriverName(), localDSN)
 	if err != nil {
 		remoteDB.Close()
-		return nil, fmt.Errorf("error abriendo conexión local: %w", err)
+		return nil, fmt.Errorf("error abriendo conexión local (%s): %w", localDialect.Name(), err)
 	}
 
 	log.Info("Conexiones establecidas")
 
 	return &dbManager{
-		remote: remoteDB,
-		local:  localDB,
+		remote:        remoteDB,
+		local:         localDB,
+		remoteDialect: remoteDialect,
+		localDialect:  localDialect,
 	}, nil
 }
 

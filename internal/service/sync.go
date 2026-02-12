@@ -1,4 +1,4 @@
-package services
+package service
 
 import (
 	"context"
@@ -7,7 +7,7 @@ import (
 	"db-sync/internal/config"
 	"db-sync/internal/db"
 	"db-sync/internal/logger"
-	"db-sync/internal/utils"
+	"db-sync/internal/repository"
 )
 
 // SyncService implementa la lógica de sincronización.
@@ -49,14 +49,14 @@ func (s *SyncService) Sync(ctx context.Context, schema string) (string, error) {
 	log.Info("Conexiones verificadas")
 
 	// Obtener lista de tablas del schema
-	tables, err := utils.GetSchemaTables(ctx, s.dbManager.Remote(), schema)
+	tables, err := repository.GetSchemaTables(ctx, s.dbManager.RemoteDialect(), s.dbManager.Remote(), schema)
 	if err != nil {
 		log.Error(err, "Error obteniendo tablas")
 		return "", fmt.Errorf("error obteniendo tablas: %w", err)
 	}
 
 	// Construir tareas de sincronización
-	var tasks []utils.TableTask
+	var tasks []repository.TableTask
 	var skippedTables []string
 
 	for _, table := range tables {
@@ -67,7 +67,7 @@ func (s *SyncService) Sync(ctx context.Context, schema string) (string, error) {
 			continue
 		}
 
-		tasks = append(tasks, utils.TableTask{
+		tasks = append(tasks, repository.TableTask{
 			Schema: schema,
 			Table:  table,
 			Filter: schemaConfig.GetTableFilter(table),
@@ -76,8 +76,8 @@ func (s *SyncService) Sync(ctx context.Context, schema string) (string, error) {
 
 	log.Info("Iniciando sincronización", "tablas", len(tasks), "ignoradas", len(skippedTables))
 
-	// Sincronizar en paralelo con workers
-	results := utils.SyncTablesParallel(ctx, s.dbManager.Remote(), s.dbManager.Local(), tasks, 0)
+	// Sincronizar en paralelo con workers usando dialectos
+	results := repository.SyncTablesParallel(ctx, s.dbManager.RemoteDialect(), s.dbManager.LocalDialect(), s.dbManager.Remote(), s.dbManager.Local(), tasks, 0)
 
 	// Procesar resultados
 	var syncedCount, errorCount, totalRows int

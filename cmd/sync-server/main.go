@@ -1,14 +1,15 @@
 package main
 
 import (
+	"fmt"
 	"net/http"
 	"os"
 
+	"db-sync/internal/api"
 	"db-sync/internal/config"
 	"db-sync/internal/db"
-	"db-sync/internal/handlers"
 	"db-sync/internal/logger"
-	"db-sync/internal/services"
+	"db-sync/internal/service"
 )
 
 func main() {
@@ -25,12 +26,33 @@ func main() {
 	log.Info("Configuración cargada", "schemas", appCfg.GetAvailableSchemas())
 
 	// Inicializar conexiones a BD
+	remoteType := os.Getenv("REMOTE_DB_TYPE")
+	if remoteType == "" {
+		remoteType = "postgres" // default
+	}
+	localType := os.Getenv("LOCAL_DB_TYPE")
+	if localType == "" {
+		localType = "postgres" // default
+	}
+
+	// Validar motores soportados
+	if !appCfg.IsEngineSupported(remoteType) {
+		log.Error(fmt.Errorf("motor remoto '%s' no soportado", remoteType), "Soporte limitado", "soportados", appCfg.Engines)
+		os.Exit(1)
+	}
+	if !appCfg.IsEngineSupported(localType) {
+		log.Error(fmt.Errorf("motor local '%s' no soportado", localType), "Soporte limitado", "soportados", appCfg.Engines)
+		os.Exit(1)
+	}
+
 	dbCfg := db.Config{
+		RemoteType:     remoteType,
 		RemoteHost:     os.Getenv("REMOTE_DB_HOST"),
 		RemotePort:     os.Getenv("REMOTE_DB_PORT"),
 		RemoteUser:     os.Getenv("REMOTE_DB_USER"),
 		RemotePassword: os.Getenv("REMOTE_DB_PASSWORD"),
 		RemoteDBName:   os.Getenv("REMOTE_DB_NAME"),
+		LocalType:      localType,
 		LocalHost:      os.Getenv("LOCAL_DB_HOST"),
 		LocalPort:      os.Getenv("LOCAL_DB_PORT"),
 		LocalUser:      os.Getenv("LOCAL_DB_USER"),
@@ -48,10 +70,10 @@ func main() {
 	log.Info("Conexiones a BD inicializadas")
 
 	// Crear servicio
-	syncService := services.NewSyncService(dbManager, appCfg)
+	syncService := service.NewSyncService(dbManager, appCfg)
 
 	// Crear handler
-	schemaHandler := handlers.NewSchemaHandler(syncService, appCfg)
+	schemaHandler := api.NewSchemaHandler(syncService, appCfg)
 
 	// Configurar rutas
 	mux := http.NewServeMux()

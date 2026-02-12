@@ -1,4 +1,8 @@
-# Configuración de sincronización de schemas
+# Motores de base de datos soportados
+engines:
+  - postgres
+  - mysql
+
 # Cada schema define:
 #   - excluded: tablas a ignorar completamente
 #   - filters: tablas con filtro WHERE específico

@@ -1,14 +1,14 @@
-package utils
+package repository
 
 import (
 	"context"
 	"database/sql"
 	"fmt"
 	"runtime"
-	"strconv"
 	"strings"
 	"sync"
 
+	"db-sync/internal/db"
 	"db-sync/internal/logger"
 )
 
@@ -21,19 +21,13 @@ const (
 	ChannelBuffer = 25
 )
 
-// GetSchemaTables obtiene todas las tablas de un schema específico
-func GetSchemaTables(ctx context.Context, db *sql.DB, schema string) ([]string, error) {
+// GetSchemaTables obtiene todas las tablas de un schema específico usando el dialecto
+func GetSchemaTables(ctx context.Context, d db.Dialect, sqlDB *sql.DB, schema string) ([]string, error) {
 	log := logger.WithName("utils").WithValues("schema", schema)
 
-	query := `
-		SELECT table_name 
-		FROM information_schema.tables 
-		WHERE table_schema = $1 
-		AND table_type = 'BASE TABLE'
-		ORDER BY table_name
-	`
+	query, args := d.GetTablesQuery(schema)
 
-	rows, err := db.QueryContext(ctx, query, schema)
+	rows, err := sqlDB.QueryContext(ctx, query, args...)
 	if err != nil {
 		log.Error(err, "Error obteniendo tablas")
 		return nil, err
@@ -67,12 +61,15 @@ type TableSyncInfo struct {
 }
 
 // SyncTableOptimized sincroniza una tabla con optimizaciones de performance
-func SyncTableOptimized(ctx context.Context, remoteDB, localDB *sql.DB, schema, table, filter string) Result[TableSyncInfo] {
+func SyncTableOptimized(ctx context.Context, remoteDialect, localDialect db.Dialect, remoteDB, localDB *sql.DB, schema, table, filter string) Result[TableSyncInfo] {
 	log := logger.WithName("sync").WithValues("schema", schema, "table", table)
 	res := Result[TableSyncInfo]{Value: TableSyncInfo{Table: table}}
 
+	remoteTable := remoteDialect.QuoteIdentifier(schema) + "." + remoteDialect.QuoteIdentifier(table)
+	localTable := localDialect.QuoteIdentifier(schema) + "." + localDialect.QuoteIdentifier(table)
+
 	// Construir query con filtro si aplica
-	query := fmt.Sprintf("SELECT * FROM %s.%s", schema, table)
+	query := fmt.Sprintf("SELECT * FROM %s", remoteTable)
 	if filter != "" {
 		query = fmt.Sprintf("%s %s", query, filter)
 		log.V(1).Info("Aplicando filtro", "filter", filter)
@@ -111,7 +108,7 @@ func SyncTableOptimized(ctx context.Context, remoteDB, localDB *sql.DB, schema, 
 
 	// Limpiar tabla local antes de insertar
 	if filter == "" {
-		_, err = tx.ExecContext(ctx, fmt.Sprintf("DELETE FROM %s.%s", schema, table))
+		_, err = tx.ExecContext(ctx, fmt.Sprintf("DELETE FROM %s", localTable))
 		if err != nil {
 			log.Error(err, "Error limpiando tabla")
 			res.Error = fmt.Errorf("error limpiando tabla: %w", err)
@@ -142,7 +139,7 @@ func SyncTableOptimized(ctx context.Context, remoteDB, localDB *sql.DB, schema, 
 
 		// Ejecutar batch cuando alcance el tamaño
 		if len(batch) >= BatchSize {
-			if err := executeBatchInsert(ctx, tx, schema, table, columns, batch); err != nil {
+			if err := executeBatchInsert(ctx, localDialect, tx, schema, table, columns, batch); err != nil {
 				log.Error(err, "Error en batch insert", "batchSize", len(batch))
 				res.Error = err
 				return res
@@ -155,7 +152,7 @@ func SyncTableOptimized(ctx context.Context, remoteDB, localDB *sql.DB, schema, 
 
 	// Insertar filas restantes
 	if len(batch) > 0 {
-		if err := executeBatchInsert(ctx, tx, schema, table, columns, batch); err != nil {
+		if err := executeBatchInsert(ctx, localDialect, tx, schema, table, columns, batch); err != nil {
 			log.Error(err, "Error en batch insert final", "batchSize", len(batch))
 			res.Error = err
 			return res
@@ -182,19 +179,24 @@ func SyncTableOptimized(ctx context.Context, remoteDB, localDB *sql.DB, schema, 
 }
 
 // executeBatchInsert ejecuta un batch insert optimizado
-func executeBatchInsert(ctx context.Context, tx *sql.Tx, schema, table string, columns []string, batch [][]interface{}) error {
+func executeBatchInsert(ctx context.Context, d db.Dialect, tx *sql.Tx, schema, table string, columns []string, batch [][]interface{}) error {
 	if len(batch) == 0 {
 		return nil
+	}
+
+	quotedColumns := make([]string, len(columns))
+	for i, col := range columns {
+		quotedColumns[i] = d.QuoteIdentifier(col)
 	}
 
 	// Construir query con múltiples VALUES
 	var sb strings.Builder
 	sb.WriteString("INSERT INTO ")
-	sb.WriteString(schema)
+	sb.WriteString(d.QuoteIdentifier(schema))
 	sb.WriteString(".")
-	sb.WriteString(table)
+	sb.WriteString(d.QuoteIdentifier(table))
 	sb.WriteString(" (")
-	sb.WriteString(strings.Join(columns, ", "))
+	sb.WriteString(strings.Join(quotedColumns, ", "))
 	sb.WriteString(") VALUES ")
 
 	paramCount := 1
@@ -209,15 +211,14 @@ func executeBatchInsert(ctx context.Context, tx *sql.Tx, schema, table string, c
 			if j > 0 {
 				sb.WriteString(", ")
 			}
-			sb.WriteString("$")
-			sb.WriteString(strconv.Itoa(paramCount))
+			sb.WriteString(d.Placeholder(paramCount))
 			paramCount++
 			allValues = append(allValues, row[j])
 		}
 		sb.WriteString(")")
 	}
 
-	sb.WriteString(" ON CONFLICT DO NOTHING")
+	sb.WriteString(d.OnConflictSuffix())
 
 	_, err := tx.ExecContext(ctx, sb.String(), allValues...)
 	return err
@@ -231,9 +232,9 @@ type TableTask struct {
 }
 
 // SyncTablesParallel sincroniza múltiples tablas en paralelo usando un pool genérico.
-func SyncTablesParallel(ctx context.Context, remoteDB, localDB *sql.DB, tasks []TableTask, numWorkers int) []Result[TableSyncInfo] {
+func SyncTablesParallel(ctx context.Context, remoteDialect, localDialect db.Dialect, remoteDB, localDB *sql.DB, tasks []TableTask, numWorkers int) []Result[TableSyncInfo] {
 	return ProcessParallel(ctx, tasks, numWorkers, func(task TableTask) Result[TableSyncInfo] {
-		return SyncTableOptimized(ctx, remoteDB, localDB, task.Schema, task.Table, task.Filter)
+		return SyncTableOptimized(ctx, remoteDialect, localDialect, remoteDB, localDB, task.Schema, task.Table, task.Filter)
 	})
 }
 
