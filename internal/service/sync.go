@@ -25,8 +25,11 @@ func NewSyncService(dbManager db.DBManager, cfg *config.Config) *SyncService {
 }
 
 // Sync ejecuta la sincronización de un schema basándose en la configuración YAML.
-func (s *SyncService) Sync(ctx context.Context, schema string) (string, error) {
+func (s *SyncService) Sync(ctx context.Context, schema string, tableName string) (string, error) {
 	log := logger.WithName("sync").WithValues("schema", schema)
+	if tableName != "" {
+		log = log.WithValues("table", tableName)
+	}
 
 	// Obtener configuración del schema
 	schemaConfig, ok := s.cfg.GetSchemaConfig(schema)
@@ -53,6 +56,23 @@ func (s *SyncService) Sync(ctx context.Context, schema string) (string, error) {
 	if err != nil {
 		log.Error(err, "Error obteniendo tablas")
 		return "", fmt.Errorf("error obteniendo tablas: %w", err)
+	}
+
+	// Si se especificó una tabla, filtrar la lista
+	if tableName != "" {
+		found := false
+		for _, t := range tables {
+			if t == tableName {
+				found = true
+				break
+			}
+		}
+		if !found {
+			err := fmt.Errorf("la tabla '%s' no existe en el schema '%s'", tableName, schema)
+			log.Error(err, "Tabla no encontrada")
+			return "", err
+		}
+		tables = []string{tableName}
 	}
 
 	// Construir tareas de sincronización

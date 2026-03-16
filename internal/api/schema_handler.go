@@ -12,7 +12,7 @@ import (
 
 // Syncer define la interfaz para el servicio de sincronización.
 type Syncer interface {
-	Sync(ctx context.Context, schema string) (string, error)
+	Sync(ctx context.Context, schema string, table string) (string, error)
 }
 
 // ConfigProvider define la interfaz para obtener configuración.
@@ -46,6 +46,7 @@ func NewSchemaHandler(syncer Syncer, cfg ConfigProvider) *SchemaHandler {
 
 func (h *SchemaHandler) SyncHandler(w http.ResponseWriter, r *http.Request) {
 	schema := r.PathValue("schema")
+	table := r.PathValue("table")
 
 	w.Header().Set("Content-Type", "application/json")
 
@@ -63,7 +64,7 @@ func (h *SchemaHandler) SyncHandler(w http.ResponseWriter, r *http.Request) {
 	start := time.Now()
 
 	// Ejecutar sincronización
-	result, err := h.syncer.Sync(r.Context(), schema)
+	result, err := h.syncer.Sync(r.Context(), schema, table)
 
 	// Calcular duración
 	duration := time.Since(start)

@@ -78,6 +78,7 @@ func main() {
 	// Configurar rutas
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /sync/{schema}", schemaHandler.SyncHandler)
+	mux.HandleFunc("GET /sync/{schema}/{table}", schemaHandler.SyncHandler)
 
 	// Health check
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
