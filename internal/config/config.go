@@ -15,8 +15,19 @@ type SchemaConfig struct {
 
 // Config configuración completa de la aplicación
 type Config struct {
-	Engines []string                `yaml:"engines"`
-	Schemas map[string]SchemaConfig `yaml:"schemas"`
+	BatchSize int                     `yaml:"batch_size"`
+	Engines   []string                `yaml:"engines"`
+	Schemas   map[string]SchemaConfig `yaml:"schemas"`
+}
+
+const DefaultBatchSize = 1000
+
+// GetBatchSize retorna el batch size configurado o el default
+func (c *Config) GetBatchSize() int {
+	if c == nil || c.BatchSize <= 0 {
+		return DefaultBatchSize
+	}
+	return c.BatchSize
 }
 
 // IsEngineSupported verifica si un motor de BD está soportado

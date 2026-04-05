@@ -1,3 +1,6 @@
+# Tamaño del batch para inserts (default: 1000)
+batch_size: 1000
+
 # Motores de base de datos soportados
 engines:
   - postgres
@@ -8,11 +11,11 @@ engines:
 #   - filters: tablas con filtro WHERE específico
 
 schemas:
-  sam:
+  data:
     excluded: []
     filters: {}
 
-  fin:
+  temp:
     excluded: []
     filters: {}
 

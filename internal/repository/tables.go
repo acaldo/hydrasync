@@ -7,6 +7,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"time"
 
 	"db-sync/internal/db"
 	"db-sync/internal/logger"
@@ -15,8 +16,6 @@ import (
 const (
 	// Número de workers paralelos (basado en CPUs disponibles)
 	DefaultWorkers = 0 // 0 = auto (runtime.NumCPU())
-	// Tamaño del batch para inserts
-	BatchSize = 1000
 	// Buffer del canal de trabajo
 	ChannelBuffer = 25
 )
@@ -61,7 +60,8 @@ type TableSyncInfo struct {
 }
 
 // SyncTableOptimized sincroniza una tabla con optimizaciones de performance
-func SyncTableOptimized(ctx context.Context, remoteDialect, localDialect db.Dialect, remoteDB, localDB *sql.DB, schema, table, filter string) Result[TableSyncInfo] {
+func SyncTableOptimized(ctx context.Context, remoteDialect, localDialect db.Dialect, remoteDB, localDB *sql.DB, schema, table, filter string, batchSize int) Result[TableSyncInfo] {
+	start := time.Now()
 	log := logger.WithName("sync").WithValues("schema", schema, "table", table)
 	res := Result[TableSyncInfo]{Value: TableSyncInfo{Table: table}}
 
@@ -119,7 +119,7 @@ func SyncTableOptimized(ctx context.Context, remoteDialect, localDialect db.Dial
 
 	// Preparar batch insert
 	rowCount := 0
-	batch := make([][]interface{}, 0, BatchSize)
+	batch := make([][]interface{}, 0, batchSize)
 
 	for rows.Next() {
 		// Preparar para escanear valores dinámicamente
@@ -138,7 +138,7 @@ func SyncTableOptimized(ctx context.Context, remoteDialect, localDialect db.Dial
 		batch = append(batch, values)
 
 		// Ejecutar batch cuando alcance el tamaño
-		if len(batch) >= BatchSize {
+		if len(batch) >= batchSize {
 			if err := executeBatchInsert(ctx, localDialect, tx, schema, table, columns, batch); err != nil {
 				log.Error(err, "Error en batch insert", "batchSize", len(batch))
 				res.Error = err
@@ -174,7 +174,7 @@ func SyncTableOptimized(ctx context.Context, remoteDialect, localDialect db.Dial
 	}
 
 	res.Value.RowCount = rowCount
-	log.Info("Tabla sincronizada", "rows", rowCount)
+	log.Info("Tabla sincronizada", "rows", rowCount, "duration_ms", time.Since(start).Milliseconds())
 	return res
 }
 
@@ -232,9 +232,9 @@ type TableTask struct {
 }
 
 // SyncTablesParallel sincroniza múltiples tablas en paralelo usando un pool genérico.
-func SyncTablesParallel(ctx context.Context, remoteDialect, localDialect db.Dialect, remoteDB, localDB *sql.DB, tasks []TableTask, numWorkers int) []Result[TableSyncInfo] {
+func SyncTablesParallel(ctx context.Context, remoteDialect, localDialect db.Dialect, remoteDB, localDB *sql.DB, tasks []TableTask, numWorkers, batchSize int) []Result[TableSyncInfo] {
 	return ProcessParallel(ctx, tasks, numWorkers, func(task TableTask) Result[TableSyncInfo] {
-		return SyncTableOptimized(ctx, remoteDialect, localDialect, remoteDB, localDB, task.Schema, task.Table, task.Filter)
+		return SyncTableOptimized(ctx, remoteDialect, localDialect, remoteDB, localDB, task.Schema, task.Table, task.Filter, batchSize)
 	})
 }
 

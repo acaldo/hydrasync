@@ -97,7 +97,7 @@ func (s *SyncService) Sync(ctx context.Context, schema string, tableName string)
 	log.Info("Iniciando sincronización", "tablas", len(tasks), "ignoradas", len(skippedTables))
 
 	// Sincronizar en paralelo con workers usando dialectos
-	results := repository.SyncTablesParallel(ctx, s.dbManager.RemoteDialect(), s.dbManager.LocalDialect(), s.dbManager.Remote(), s.dbManager.Local(), tasks, 0)
+	results := repository.SyncTablesParallel(ctx, s.dbManager.RemoteDialect(), s.dbManager.LocalDialect(), s.dbManager.Remote(), s.dbManager.Local(), tasks, 0, s.cfg.GetBatchSize())
 
 	// Procesar resultados
 	var syncedCount, errorCount, totalRows int
