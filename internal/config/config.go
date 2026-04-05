@@ -7,13 +7,13 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// SchemaConfig configuración de un schema individual
+// SchemaConfig individual schema configuration
 type SchemaConfig struct {
 	Excluded []string          `yaml:"excluded"`
 	Filters  map[string]string `yaml:"filters"`
 }
 
-// Config configuración completa de la aplicación
+// Config complete application configuration
 type Config struct {
 	BatchSize int                     `yaml:"batch_size"`
 	Engines   []string                `yaml:"engines"`
@@ -22,7 +22,7 @@ type Config struct {
 
 const DefaultBatchSize = 1000
 
-// GetBatchSize retorna el batch size configurado o el default
+// GetBatchSize returns the configured batch size or the default
 func (c *Config) GetBatchSize() int {
 	if c == nil || c.BatchSize <= 0 {
 		return DefaultBatchSize
@@ -30,7 +30,7 @@ func (c *Config) GetBatchSize() int {
 	return c.BatchSize
 }
 
-// IsEngineSupported verifica si un motor de BD está soportado
+// IsEngineSupported verifies if a DB engine is supported
 func (c *Config) IsEngineSupported(engine string) bool {
 	if c == nil || engine == "" {
 		return false
@@ -43,22 +43,22 @@ func (c *Config) IsEngineSupported(engine string) bool {
 	return false
 }
 
-// Load carga la configuración desde el archivo YAML y retorna una instancia
+// Load loads the configuration from the YAML file and returns an instance
 func Load(path string) (*Config, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return nil, fmt.Errorf("error leyendo config: %w", err)
+		return nil, fmt.Errorf("error reading config: %w", err)
 	}
 
 	c := &Config{}
 	if err := yaml.Unmarshal(data, c); err != nil {
-		return nil, fmt.Errorf("error parseando YAML: %w", err)
+		return nil, fmt.Errorf("error parsing YAML: %w", err)
 	}
 
 	return c, nil
 }
 
-// GetSchemaConfig obtiene la configuración de un schema específico
+// GetSchemaConfig retrieves the configuration for a specific schema
 func (c *Config) GetSchemaConfig(schema string) (SchemaConfig, bool) {
 	if c == nil {
 		return SchemaConfig{}, false
@@ -67,7 +67,7 @@ func (c *Config) GetSchemaConfig(schema string) (SchemaConfig, bool) {
 	return sc, ok
 }
 
-// GetAvailableSchemas retorna los schemas configurados
+// GetAvailableSchemas returns the configured schemas
 func (c *Config) GetAvailableSchemas() []string {
 	if c == nil {
 		return nil
@@ -79,7 +79,7 @@ func (c *Config) GetAvailableSchemas() []string {
 	return schemas
 }
 
-// IsTableExcluded verifica si una tabla está excluida
+// IsTableExcluded verifies if a table is excluded
 func (sc SchemaConfig) IsTableExcluded(table string) bool {
 	for _, t := range sc.Excluded {
 		if t == table {
@@ -89,7 +89,7 @@ func (sc SchemaConfig) IsTableExcluded(table string) bool {
 	return false
 }
 
-// GetTableFilter obtiene el filtro para una tabla (vacío si no tiene)
+// GetTableFilter retrieves the filter for a table (empty if none)
 func (sc SchemaConfig) GetTableFilter(table string) string {
 	return sc.Filters[table]
 }

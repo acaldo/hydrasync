@@ -1,87 +1,88 @@
-# DB-Sync
+# HydraSync
 
-Aplicación Go para sincronizar datos entre bases de datos PostgreSQL y MySQL, con soporte multi-schema y configuración flexible.
+Go application for synchronizing data between PostgreSQL and MySQL databases, with multi-schema support and flexible configuration.
 
-## Finalidad
+## Purpose
 
-Sincronizar tablas de un schema desde una **BD remota** hacia una **BD local**, permitiendo:
-- **Soporte Multi-Motor**: Sincroniza entre Postgres y MySQL indistintamente.
-- Definir qué schemas sincronizar.
-- Excluir tablas específicas.
-- Aplicar filtros `WHERE` a tablas individuales.
-- Procesamiento paralelo para alta performance.
+Synchronize schema tables from a **remote DB** to a **local DB**, allowing:
+- **Multi-Engine Support**: Synchronizes between Postgres and MySQL interchangeably.
+- Define which schemas to synchronize.
+- Exclude specific tables.
+- Apply specific `WHERE` filters to individual tables.
+- Parallel processing for high performance.
 
-## Tecnologías
+## Technologies
 
-| Tecnología | Uso |
-|------------|-----|
-| **Go 1.22** | Lenguaje principal |
-| **PostgreSQL 16** | Base de datos por defecto |
-| **MySQL 8** | Soporte adicional de motor |
-| **Docker Compose** | Orquestación de contenedores |
-| **logr** | Logging estructurado |
-| **YAML** | Configuración de schemas |
+| Technology | Usage |
+|------------|-------|
+| **Go 1.22** | Main language |
+| **PostgreSQL 16** | Default database |
+| **MySQL 8** | Additional engine support |
+| **Docker Compose** | Container orchestration |
+| **logr** | Structured logging |
+| **YAML** | Schema configuration |
 
-## Estructura del Proyecto (Standard Go Layout)
+## Project Structure (Standard Go Layout)
 
 ```
-db-stack/
+hydrasync/
 ├── cmd/
 │   └── sync-server/
-│       └── main.go         # Punto de entrada
+│       └── main.go         # Entry point
 ├── internal/
-│   ├── api/                # Handlers HTTP
-│   ├── service/            # Lógica de negocio
-│   ├── repository/         # Acceso a datos y sincronización
-│   ├── db/                 # Conexión y Dialectos (Postgres/MySQL)
-│   ├── config/             # Carga de YAML
-│   └── logger/             # Logging estructurado
-├── config.yml              # Configuración de schemas
-├── docker-compose.yml      # Servicios Docker
-├── go.mod                  # Dependencias Go
+│   ├── api/                # HTTP Handlers
+│   ├── service/            # Business logic
+│   ├── repository/         # Data access and synchronization
+│   ├── db/                 # Connection and Dialects (Postgres/MySQL)
+│   ├── config/             # YAML Loading
+│   └── logger/             # Structured logging
+├── config.yml              # Schema configuration
+├── docker-compose.yml      # Docker services
+├── go.mod                  # Go dependencies
 └── docs/
-    └── FUNCTIONS.md        # Documentación de funciones
+    └── FUNCTIONS.md        # Function documentation
 ```
 
-## Configuración
+## Configuration
 
-### variables de entorno (.env)
+### Environment Variables (.env)
 
-Copiar el archivo de ejemplo y configurar:
+Copy the example file and configure:
 
 ```bash
 cp .env-example .env
 ```
 
-| Variable | Default | Descripción |
+| Variable | Default | Description |
 |----------|---------|-------------|
-| `REMOTE_DB_TYPE` | postgres | Motor origen (postgres/mysql) |
-| `REMOTE_DB_HOST` | - | Host BD remota |
-| `REMOTE_DB_PORT` | 5432 | Puerto BD remota |
-| `LOCAL_DB_TYPE` | postgres | Motor destino (postgres/mysql) |
-| `LOCAL_DB_HOST` | db | Host BD local |
-| `LOCAL_DB_PORT` | 5432 | Puerto BD local |
+| `REMOTE_DB_TYPE` | postgres | Source engine (postgres/mysql) |
+| `REMOTE_DB_HOST` | - | Remote DB host |
+| `REMOTE_DB_PORT` | 5432 | Remote DB port |
+| `LOCAL_DB_TYPE` | postgres | Destination engine (postgres/mysql) |
+| `LOCAL_DB_HOST` | db | Local DB host |
+| `LOCAL_DB_PORT` | 5432 | Local DB port |
 
 ## Performance
 
-La aplicación incluye optimizaciones avanzadas:
+The application includes advanced optimizations:
 
-- **Generics**: Implementación de un worker pool genérico para cualquier tipo de tarea.
-- **Workers paralelos**: Uso eficiente de goroutines con control de ciclo de vida mediante `context`.
-- **Batch inserts**: 1000 filas por INSERT con manejo de conflictos (`ON CONFLICT` / `ON DUPLICATE KEY`).
-- **Dialectos**: Abstracción total del motor de base de datos.
-- **Backpressure**: Control de flujo en canales para evitar saturación de memoria.
+- **Generics**: Implementation of a generic worker pool for any type of task.
+- **Parallel Workers**: Efficient use of goroutines with life cycle control through `context`.
+- **Batch Inserts**: Configurable number of rows per INSERT (default 1000) with conflict handling (`ON CONFLICT` / `ON DUPLICATE KEY`).
+- **Dialects**: Complete abstraction of the database engine.
+- **Backpressure**: Flow control in channels to avoid memory saturation.
+- **Observability**: Structured logs with `duration_ms` per table.
 
-## Desarrollo
+## Development
 
 ```bash
-# Ejecutar tests
+# Run tests
 go test ./...
 
-# Levantar entorno completo
+# Spin up full environment
 docker-compose up -d
 ```
 
-## Licencia
+## License
 
 MIT

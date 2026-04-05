@@ -4,13 +4,13 @@ import (
 	"database/sql"
 	"fmt"
 
-	"db-sync/internal/logger"
+	"hydrasync/internal/logger"
 
 	_ "github.com/go-sql-driver/mysql"
 	_ "github.com/lib/pq"
 )
 
-// DBManager define la interfaz para el manejo de bases de datos.
+// DBManager defines the interface for database handling.
 type DBManager interface {
 	Remote() *sql.DB
 	Local() *sql.DB
@@ -19,7 +19,7 @@ type DBManager interface {
 	Close()
 }
 
-// dbManager implementa la interfaz DBManager.
+// dbManager implements the DBManager interface.
 type dbManager struct {
 	remote        *sql.DB
 	local         *sql.DB
@@ -32,7 +32,7 @@ func (m *dbManager) Local() *sql.DB       { return m.local }
 func (m *dbManager) RemoteDialect() Dialect { return m.remoteDialect }
 func (m *dbManager) LocalDialect() Dialect  { return m.localDialect }
 
-// Config contiene los parámetros de conexión para las bases de datos.
+// Config contains the connection parameters for the databases.
 type Config struct {
 	RemoteType     string
 	RemoteHost     string
@@ -48,7 +48,7 @@ type Config struct {
 	LocalDBName    string
 }
 
-// NewDBManager crea una nueva instancia de DBManager con las conexiones inicializadas.
+// NewDBManager creates a new instance of DBManager with initialized connections.
 func NewDBManager(cfg Config) (DBManager, error) {
 	log := logger.WithName("db")
 
@@ -71,20 +71,20 @@ func NewDBManager(cfg Config) (DBManager, error) {
 		DBName:   cfg.LocalDBName,
 	})
 
-	log.V(1).Info("Conectando a BD remota", "engine", remoteDialect.Name(), "host", cfg.RemoteHost)
+	log.V(1).Info("Connecting to remote DB", "engine", remoteDialect.Name(), "host", cfg.RemoteHost)
 	remoteDB, err := sql.Open(remoteDialect.DriverName(), remoteDSN)
 	if err != nil {
-		return nil, fmt.Errorf("error abriendo conexión remota (%s): %w", remoteDialect.Name(), err)
+		return nil, fmt.Errorf("error opening remote connection (%s): %w", remoteDialect.Name(), err)
 	}
 
-	log.V(1).Info("Conectando a BD local", "engine", localDialect.Name(), "host", cfg.LocalHost)
+	log.V(1).Info("Connecting to local DB", "engine", localDialect.Name(), "host", cfg.LocalHost)
 	localDB, err := sql.Open(localDialect.DriverName(), localDSN)
 	if err != nil {
 		remoteDB.Close()
-		return nil, fmt.Errorf("error abriendo conexión local (%s): %w", localDialect.Name(), err)
+		return nil, fmt.Errorf("error opening local connection (%s): %w", localDialect.Name(), err)
 	}
 
-	log.Info("Conexiones establecidas")
+	log.Info("Connections established")
 
 	return &dbManager{
 		remote:        remoteDB,
@@ -102,7 +102,7 @@ func (m *dbManager) Close() {
 	if m.local != nil {
 		m.local.Close()
 	}
-	log.Info("Conexiones cerradas")
+	log.Info("Connections closed")
 }
 
 

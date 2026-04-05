@@ -7,27 +7,27 @@ import (
 	"strings"
 	"time"
 
-	"db-sync/internal/config"
+	"hydrasync/internal/config"
 )
 
-// Syncer define la interfaz para el servicio de sincronización.
+// Syncer defines the interface for the synchronization service.
 type Syncer interface {
 	Sync(ctx context.Context, schema string, table string) (string, error)
 }
 
-// ConfigProvider define la interfaz para obtener configuración.
+// ConfigProvider defines the interface for obtaining configuration.
 type ConfigProvider interface {
 	GetSchemaConfig(schema string) (config.SchemaConfig, bool)
 	GetAvailableSchemas() []string
 }
 
-// SchemaHandler maneja las peticiones HTTP para sincronización de schemas.
+// SchemaHandler handles HTTP requests for schema synchronization.
 type SchemaHandler struct {
 	syncer Syncer
 	cfg    ConfigProvider
 }
 
-// Response es una estructura genérica para respuestas de API.
+// Response is a generic structure for API responses.
 type Response[T any] struct {
 	Status   string `json:"status"`
 	Data     T      `json:"data,omitempty"`
@@ -36,7 +36,7 @@ type Response[T any] struct {
 	Error    string `json:"error,omitempty"`
 }
 
-// NewSchemaHandler crea una nueva instancia de SchemaHandler usando interfaces.
+// NewSchemaHandler creates a new instance of SchemaHandler using interfaces.
 func NewSchemaHandler(syncer Syncer, cfg ConfigProvider) *SchemaHandler {
 	return &SchemaHandler{
 		syncer: syncer,
@@ -50,23 +50,23 @@ func (h *SchemaHandler) SyncHandler(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Content-Type", "application/json")
 
-	// Validar que el schema esté configurado
+	// Validate that the schema is configured
 	if _, ok := h.cfg.GetSchemaConfig(schema); !ok {
 		w.WriteHeader(http.StatusBadRequest)
 		json.NewEncoder(w).Encode(Response[any]{
 			Status: "error",
-			Error:  "schema no configurado. Schemas disponibles: " + strings.Join(h.cfg.GetAvailableSchemas(), ", "),
+			Error:  "schema not configured. Available schemas: " + strings.Join(h.cfg.GetAvailableSchemas(), ", "),
 		})
 		return
 	}
 
-	// Medir tiempo de ejecución
+	// Measure execution time
 	start := time.Now()
 
-	// Ejecutar sincronización
+	// Execute synchronization
 	result, err := h.syncer.Sync(r.Context(), schema, table)
 
-	// Calcular duración
+	// Calculate duration
 	duration := time.Since(start)
 	durationStr := formatDuration(duration)
 

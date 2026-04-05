@@ -1,6 +1,6 @@
 package db
 
-// Dialect define las diferencias entre motores de base de datos.
+// Dialect defines the differences between database engines.
 type Dialect interface {
 	Name() string
 	DriverName() string
@@ -11,7 +11,7 @@ type Dialect interface {
 	QuoteIdentifier(name string) string
 }
 
-// ConnectionConfig contiene los datos base para una conexión.
+// ConnectionConfig contains the base data for a connection.
 type ConnectionConfig struct {
 	Host     string
 	Port     string
@@ -20,7 +20,7 @@ type ConnectionConfig struct {
 	DBName   string
 }
 
-// GetDialect retorna el dialecto correspondiente al nombre.
+// GetDialect returns the dialect corresponding to the name.
 func GetDialect(name string) Dialect {
 	switch name {
 	case "mysql":

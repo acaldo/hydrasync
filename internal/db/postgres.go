@@ -4,7 +4,7 @@ import (
 	"fmt"
 )
 
-// PostgresDialect implementa la interfaz para PostgreSQL.
+// PostgresDialect implements the interface for PostgreSQL.
 type PostgresDialect struct{}
 
 func (d PostgresDialect) Name() string       { return "postgres" }

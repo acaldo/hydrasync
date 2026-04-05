@@ -5,27 +5,27 @@ import (
 	"net/http"
 	"os"
 
-	"db-sync/internal/api"
-	"db-sync/internal/config"
-	"db-sync/internal/db"
-	"db-sync/internal/logger"
-	"db-sync/internal/service"
+	"hydrasync/internal/api"
+	"hydrasync/internal/config"
+	"hydrasync/internal/db"
+	"hydrasync/internal/logger"
+	"hydrasync/internal/service"
 )
 
 func main() {
-	// Inicializar logger (verbosity: 0=info, 1=debug, 2=trace)
+	// Initialize logger (verbosity: 0=info, 1=debug, 2=trace)
 	logger.Init(1)
 	log := logger.WithName("main")
 
-	// Cargar configuración
+	// Load configuration
 	appCfg, err := config.Load("config.yml")
 	if err != nil {
-		log.Error(err, "Error cargando configuración")
+		log.Error(err, "Error loading configuration")
 		os.Exit(1)
 	}
-	log.Info("Configuración cargada", "schemas", appCfg.GetAvailableSchemas())
+	log.Info("Configuration loaded", "schemas", appCfg.GetAvailableSchemas())
 
-	// Inicializar conexiones a BD
+	// Initialize DB connections
 	remoteType := os.Getenv("REMOTE_DB_TYPE")
 	if remoteType == "" {
 		remoteType = "postgres" // default
@@ -35,13 +35,13 @@ func main() {
 		localType = "postgres" // default
 	}
 
-	// Validar motores soportados
+	// Validate supported engines
 	if !appCfg.IsEngineSupported(remoteType) {
-		log.Error(fmt.Errorf("motor remoto '%s' no soportado", remoteType), "Soporte limitado", "soportados", appCfg.Engines)
+		log.Error(fmt.Errorf("remote engine '%s' not supported", remoteType), "Limited support", "supported", appCfg.Engines)
 		os.Exit(1)
 	}
 	if !appCfg.IsEngineSupported(localType) {
-		log.Error(fmt.Errorf("motor local '%s' no soportado", localType), "Soporte limitado", "soportados", appCfg.Engines)
+		log.Error(fmt.Errorf("local engine '%s' not supported", localType), "Limited support", "supported", appCfg.Engines)
 		os.Exit(1)
 	}
 
@@ -62,20 +62,20 @@ func main() {
 
 	dbManager, err := db.NewDBManager(dbCfg)
 	if err != nil {
-		log.Error(err, "Error inicializando conexiones")
+		log.Error(err, "Error initializing connections")
 		os.Exit(1)
 	}
 	defer dbManager.Close()
 
-	log.Info("Conexiones a BD inicializadas")
+	log.Info("DB connections initialized")
 
-	// Crear servicio
+	// Create service
 	syncService := service.NewSyncService(dbManager, appCfg)
 
-	// Crear handler
+	// Create handler
 	schemaHandler := api.NewSchemaHandler(syncService, appCfg)
 
-	// Configurar rutas
+	// Configure routes
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /sync/{schema}", schemaHandler.SyncHandler)
 	mux.HandleFunc("GET /sync/{schema}/{table}", schemaHandler.SyncHandler)
@@ -86,15 +86,15 @@ func main() {
 		w.Write([]byte(`{"status":"ok"}`))
 	})
 
-	// Iniciar servidor
+	// Start server
 	port := ":8081"
-	log.Info("Servidor iniciado",
+	log.Info("Server started",
 		"port", port,
 		"endpoints", []string{"/sync/{schema}", "/health"},
 	)
 
 	if err := http.ListenAndServe(port, mux); err != nil {
-		log.Error(err, "Error iniciando servidor")
+		log.Error(err, "Error starting server")
 		os.Exit(1)
 	}
 }

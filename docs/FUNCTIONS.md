@@ -1,56 +1,61 @@
-# Documentación de Funciones - DB-Sync (v2)
+# Function Documentation - DB-Sync (v2)
 
-## Arquitectura de Capas
+## Layered Architecture
 
-El proyecto sigue una estructura de **Limpia / Por Capas**:
-1. **API**: Handlers HTTP y contratos de entrada/salida.
-2. **Service**: Orquestación de la lógica de negocio.
-3. **Repository**: Operaciones de bajo nivel sobre la base de datos.
-4. **DB**: Infraestructura, conexiones y dialectos.
-
----
-
-## Paquete `db`
-
-### `Dialect` (Interfaz)
-Define el comportamiento específico de cada motor de base de datos.
-- `GetDSN(cfg ConnectionConfig) string`: Genera el connection string.
-- `GetTablesQuery(schema string) (string, []any)`: Query para listar tablas.
-- `Placeholder(i int) string`: Estilo de parámetros ($1, ?).
-- `QuoteIdentifier(name string) string`: Commillas para nombres de tablas/columnas.
-
-### `DBManager` (Interfaz)
-Abstrae el manejo de las conexiones remota y local.
-- `Remote()`: Retorna el `*sql.DB` de origen.
-- `Local()`: Retorna el `*sql.DB` de destino.
-- `RemoteDialect()` / `LocalDialect()`: Retorna el dialecto de cada conexión.
+The project follows a **Clean / Layered** structure:
+1. **API**: HTTP Handlers and input/output contracts.
+2. **Service**: Orchestration of business logic.
+3. **Repository**: Low-level database operations.
+4. **DB**: Infrastructure, connections, and dialects.
 
 ---
 
-## Paquete `repository`
+## `db` Package
 
-### `ProcessParallel[T, R any]` (Genérico)
-Worker pool genérico sincronizado con `context.Context`.
-- Soporta cancelación inmediata.
-- Maneja `backpressure` mediante canales.
-- Retorna resultados parciales si el contexto expira.
+### `Dialect` (Interface)
+Defines the specific behavior for each database engine.
+- `GetDSN(cfg ConnectionConfig) string`: Generates the connection string.
+- `GetTablesQuery(schema string) (string, []any)`: Query to list tables.
+- `Placeholder(i int) string`: Parameter style ($1, ?).
+- `QuoteIdentifier(name string) string`: Quotation for table/column names.
+
+### `DBManager` (Interface)
+Abstracts the management of remote and local connections.
+- `Remote()`: Returns the source `*sql.DB`.
+- `Local()`: Returns the destination `*sql.DB`.
+- `RemoteDialect()` / `LocalDialect()`: Returns the dialect of each connection.
 
 ---
 
-## Paquete `service`
+## `repository` Package
+
+### `ProcessParallel[T, R any]` (Generic)
+Generic worker pool synchronized with `context.Context`.
+- Supports immediate cancellation.
+- Handles `backpressure` through channels.
+- Returns partial results if the context expires.
+
+### `SyncTableOptimized`
+Executes the transfer using `db.Dialect`.
+- Performs optimized batching.
+- Reports `duration_ms` in logs.
+
+---
+
+## `service` Package
 
 ### `SyncService`
-Orquestador que utiliza el `DBManager` y el `ConfigProvider` para ejecutar la sincronización.
-- Valida la existencia del schema en la configuración.
-- Obtiene la lista de tablas mediante el dialecto correspondiente.
-- Lanza el proceso paralelo de sincronización.
+Orchestrator that uses `DBManager` and `ConfigProvider` to execute synchronization.
+- Validates the existence of the schema in the configuration.
+- Retrieves the list of tables through the corresponding dialect.
+- Launches the parallel synchronization process.
 
 ---
 
-## Paquete `api`
+## `api` Package
 
-### `Response[T any]` (Genérico)
-Contrato estándar para todas las respuestas de la API.
+### `Response[T any]` (Generic)
+Standard contract for all API responses.
 ```json
 {
   "status": "success",
@@ -61,16 +66,16 @@ Contrato estándar para todas las respuestas de la API.
 
 ---
 
-## Flujo de Datos
+## Data Flow
 
-1. `api.SyncHandler` recibe el request.
-2. `service.Sync` orquesta la validación y obtención de tablas.
-3. `repository.ProcessParallel` distribuye las tareas entre workers.
-4. `repository.SyncTableOptimized` ejecuta la transferencia usando `db.Dialect`.
+1. `api.SyncHandler` receives the request.
+2. `service.Sync` orchestrates validation and retrieval of tables.
+3. `repository.ProcessParallel` distributes tasks among workers.
+4. `repository.SyncTableOptimized` executes the transfer using `db.Dialect`.
 
 ---
 
-## Arquitectura de Flujo
+## Flow Architecture
 
 ```
 ┌─────────────────────────────────────────────────────────────────┐
@@ -80,17 +85,17 @@ Contrato estándar para todas las respuestas de la API.
                               ▼
 ┌─────────────────────────────────────────────────────────────────┐
 │                    api.SyncHandler()                            │
-│  - Valida schema existe en config.yml                           │
-│  - Ejecuta service.Sync()                                       │
+│  - Validates schema exists in config.yml                        │
+│  - Executes service.Sync()                                      │
 └─────────────────────────────────────────────────────────────────┘
                               │
                               ▼
 ┌─────────────────────────────────────────────────────────────────┐
 │                    service.Sync()                               │
-│  - Obtiene config.GetSchemaConfig()                             │
-│  - repository.GetSchemaTables() → lista de tablas               │
-│  - Filtra excluidas, aplica filters                             │
-│  - Ejecuta repository.SyncTablesParallel()                      │
+│  - Gets config.GetSchemaConfig()                                │
+│  - repository.GetSchemaTables() → list of tables                │
+│  - Filters excluded, applies filters                             │
+│  - Executes repository.SyncTablesParallel()                      │
 └─────────────────────────────────────────────────────────────────┘
                               │
                               ▼
@@ -103,15 +108,15 @@ Contrato estándar para todas las respuestas de la API.
 │       ▼             ▼             ▼                             │
 │  ┌─────────────────────────────────────┐                        │
 │  │   repository.SyncTableOptimized()    │                        │
-│  │  - SELECT usando remote db.Dialect   │                        │
-│  │  - Batching de 1000 filas            │                        │
-│  │  - INSERT usando local db.Dialect    │                        │
+│  │  - SELECT using remote db.Dialect    │                        │
+│  │  - Batching (default 1000 rows)      │                        │
+│  │  - INSERT using local db.Dialect     │                        │
 │  └─────────────────────────────────────┘                        │
 └─────────────────────────────────────────────────────────────────┘
                               │
                               ▼
 ┌─────────────────────────────────────────────────────────────────┐
-│                     Respuesta JSON                              │
+│                     JSON Response                               │
 │  {"status":"success","data":"{schema}","message":"..."}         │
 └─────────────────────────────────────────────────────────────────┘
 ```

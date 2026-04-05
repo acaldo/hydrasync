@@ -1,4 +1,4 @@
-module db-sync
+module hydrasync
 
 go 1.22
 

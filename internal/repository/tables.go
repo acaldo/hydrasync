@@ -9,18 +9,18 @@ import (
 	"sync"
 	"time"
 
-	"db-sync/internal/db"
-	"db-sync/internal/logger"
+	"hydrasync/internal/db"
+	"hydrasync/internal/logger"
 )
 
 const (
-	// Número de workers paralelos (basado en CPUs disponibles)
+	// Number of parallel workers (based on available CPUs)
 	DefaultWorkers = 0 // 0 = auto (runtime.NumCPU())
-	// Buffer del canal de trabajo
+	// Worker channel buffer
 	ChannelBuffer = 25
 )
 
-// GetSchemaTables obtiene todas las tablas de un schema específico usando el dialecto
+// GetSchemaTables retrieves all tables from a specific schema using the dialect
 func GetSchemaTables(ctx context.Context, d db.Dialect, sqlDB *sql.DB, schema string) ([]string, error) {
 	log := logger.WithName("utils").WithValues("schema", schema)
 
@@ -28,38 +28,37 @@ func GetSchemaTables(ctx context.Context, d db.Dialect, sqlDB *sql.DB, schema st
 
 	rows, err := sqlDB.QueryContext(ctx, query, args...)
 	if err != nil {
-		log.Error(err, "Error obteniendo tablas")
+		log.Error(err, "Error retrieving tables")
 		return nil, err
 	}
 	defer rows.Close()
 
 	var tables []string
 	for rows.Next() {
-		var table string
 		if err := rows.Scan(&table); err != nil {
-			log.Error(err, "Error escaneando tabla")
+			log.Error(err, "Error scanning table")
 			return nil, err
 		}
 		tables = append(tables, table)
 	}
 
-	log.V(1).Info("Tablas obtenidas", "count", len(tables))
+	log.V(1).Info("Tables retrieved", "count", len(tables))
 	return tables, rows.Err()
 }
 
-// Result es una estructura genérica para representar el resultado de una operación que puede fallar.
+// Result is a generic structure to represent the result of an operation that can fail.
 type Result[T any] struct {
 	Value T
 	Error error
 }
 
-// TableSyncInfo contiene información sobre el resultado de sincronización de una tabla.
+// TableSyncInfo contains information about the synchronization result of a table.
 type TableSyncInfo struct {
 	Table    string
 	RowCount int
 }
 
-// SyncTableOptimized sincroniza una tabla con optimizaciones de performance
+// SyncTableOptimized synchronizes a table with performance optimizations
 func SyncTableOptimized(ctx context.Context, remoteDialect, localDialect db.Dialect, remoteDB, localDB *sql.DB, schema, table, filter string, batchSize int) Result[TableSyncInfo] {
 	start := time.Now()
 	log := logger.WithName("sync").WithValues("schema", schema, "table", table)
@@ -68,61 +67,61 @@ func SyncTableOptimized(ctx context.Context, remoteDialect, localDialect db.Dial
 	remoteTable := remoteDialect.QuoteIdentifier(schema) + "." + remoteDialect.QuoteIdentifier(table)
 	localTable := localDialect.QuoteIdentifier(schema) + "." + localDialect.QuoteIdentifier(table)
 
-	// Construir query con filtro si aplica
+	// Build query with filter if applicable
 	query := fmt.Sprintf("SELECT * FROM %s", remoteTable)
 	if filter != "" {
 		query = fmt.Sprintf("%s %s", query, filter)
-		log.V(1).Info("Aplicando filtro", "filter", filter)
+		log.V(1).Info("Applying filter", "filter", filter)
 	}
 
-	// Obtener datos de BD remota
+	// Get data from remote DB
 	rows, err := remoteDB.QueryContext(ctx, query)
 	if err != nil {
-		log.Error(err, "Error leyendo datos de BD remota")
-		res.Error = fmt.Errorf("error leyendo datos: %w", err)
+		log.Error(err, "Error reading data from remote DB")
+		res.Error = fmt.Errorf("error reading data: %w", err)
 		return res
 	}
 	defer rows.Close()
 
-	// Obtener columnas
+	// Get columns
 	columns, err := rows.Columns()
 	if err != nil {
-		log.Error(err, "Error obteniendo columnas")
-		res.Error = fmt.Errorf("error obteniendo columnas: %w", err)
+		log.Error(err, "Error obtaining columns")
+		res.Error = fmt.Errorf("error obtaining columns: %w", err)
 		return res
 	}
 
 	if len(columns) == 0 {
-		log.V(1).Info("Tabla sin columnas, ignorando")
+		log.V(1).Info("Table without columns, ignoring")
 		return res
 	}
 
-	// Iniciar transacción en BD local
+	// Start transaction in local DB
 	tx, err := localDB.BeginTx(ctx, nil)
 	if err != nil {
-		log.Error(err, "Error iniciando transacción")
-		res.Error = fmt.Errorf("error iniciando transacción: %w", err)
+		log.Error(err, "Error starting transaction")
+		res.Error = fmt.Errorf("error starting transaction: %w", err)
 		return res
 	}
 	defer tx.Rollback()
 
-	// Limpiar tabla local antes de insertar
+	// Clean local table before inserting
 	if filter == "" {
 		_, err = tx.ExecContext(ctx, fmt.Sprintf("DELETE FROM %s", localTable))
 		if err != nil {
-			log.Error(err, "Error limpiando tabla")
-			res.Error = fmt.Errorf("error limpiando tabla: %w", err)
+			log.Error(err, "Error cleaning table")
+			res.Error = fmt.Errorf("error cleaning table: %w", err)
 			return res
 		}
-		log.V(1).Info("Tabla limpiada")
+		log.V(1).Info("Table cleaned")
 	}
 
-	// Preparar batch insert
+	// Prepare batch insert
 	rowCount := 0
 	batch := make([][]interface{}, 0, batchSize)
 
 	for rows.Next() {
-		// Preparar para escanear valores dinámicamente
+		// Prepare to scan values dynamically
 		values := make([]interface{}, len(columns))
 		valuePtrs := make([]interface{}, len(columns))
 		for i := range values {
@@ -130,30 +129,30 @@ func SyncTableOptimized(ctx context.Context, remoteDialect, localDialect db.Dial
 		}
 
 		if err := rows.Scan(valuePtrs...); err != nil {
-			log.Error(err, "Error escaneando fila")
-			res.Error = fmt.Errorf("error escaneando fila: %w", err)
+			log.Error(err, "Error scanning row")
+			res.Error = fmt.Errorf("error scanning row: %w", err)
 			return res
 		}
 
 		batch = append(batch, values)
 
-		// Ejecutar batch cuando alcance el tamaño
+		// Execute batch when it reaches the size
 		if len(batch) >= batchSize {
 			if err := executeBatchInsert(ctx, localDialect, tx, schema, table, columns, batch); err != nil {
-				log.Error(err, "Error en batch insert", "batchSize", len(batch))
+				log.Error(err, "Error in batch insert", "batchSize", len(batch))
 				res.Error = err
 				return res
 			}
 			rowCount += len(batch)
-			log.V(2).Info("Batch insertado", "rows", len(batch), "totalRows", rowCount)
-			batch = batch[:0] // Reset batch sin realocar
+			log.V(2).Info("Batch inserted", "rows", len(batch), "totalRows", rowCount)
+			batch = batch[:0] // Reset batch without reallocating
 		}
 	}
 
-	// Insertar filas restantes
+	// Insert remaining rows
 	if len(batch) > 0 {
 		if err := executeBatchInsert(ctx, localDialect, tx, schema, table, columns, batch); err != nil {
-			log.Error(err, "Error en batch insert final", "batchSize", len(batch))
+			log.Error(err, "Error in final batch insert", "batchSize", len(batch))
 			res.Error = err
 			return res
 		}
@@ -161,24 +160,24 @@ func SyncTableOptimized(ctx context.Context, remoteDialect, localDialect db.Dial
 	}
 
 	if err := rows.Err(); err != nil {
-		log.Error(err, "Error iterando filas")
-		res.Error = fmt.Errorf("error iterando filas: %w", err)
+		log.Error(err, "Error iterating rows")
+		res.Error = fmt.Errorf("error iterating rows: %w", err)
 		return res
 	}
 
-	// Commit transacción
+	// Commit transaction
 	if err := tx.Commit(); err != nil {
-		log.Error(err, "Error en commit")
-		res.Error = fmt.Errorf("error en commit: %w", err)
+		log.Error(err, "Error in commit")
+		res.Error = fmt.Errorf("error in commit: %w", err)
 		return res
 	}
 
 	res.Value.RowCount = rowCount
-	log.Info("Tabla sincronizada", "rows", rowCount, "duration_ms", time.Since(start).Milliseconds())
+	log.Info("Table synchronized", "rows", rowCount, "duration_ms", time.Since(start).Milliseconds())
 	return res
 }
 
-// executeBatchInsert ejecuta un batch insert optimizado
+// executeBatchInsert executes an optimized batch insert
 func executeBatchInsert(ctx context.Context, d db.Dialect, tx *sql.Tx, schema, table string, columns []string, batch [][]interface{}) error {
 	if len(batch) == 0 {
 		return nil
@@ -189,7 +188,7 @@ func executeBatchInsert(ctx context.Context, d db.Dialect, tx *sql.Tx, schema, t
 		quotedColumns[i] = d.QuoteIdentifier(col)
 	}
 
-	// Construir query con múltiples VALUES
+	// Build query with multiple VALUES
 	var sb strings.Builder
 	sb.WriteString("INSERT INTO ")
 	sb.WriteString(d.QuoteIdentifier(schema))
@@ -224,21 +223,21 @@ func executeBatchInsert(ctx context.Context, d db.Dialect, tx *sql.Tx, schema, t
 	return err
 }
 
-// TableTask representa una tarea de sincronización
+// TableTask represents a synchronization task
 type TableTask struct {
 	Schema string
 	Table  string
 	Filter string
 }
 
-// SyncTablesParallel sincroniza múltiples tablas en paralelo usando un pool genérico.
+// SyncTablesParallel synchronizes multiple tables in parallel using a generic pool.
 func SyncTablesParallel(ctx context.Context, remoteDialect, localDialect db.Dialect, remoteDB, localDB *sql.DB, tasks []TableTask, numWorkers, batchSize int) []Result[TableSyncInfo] {
 	return ProcessParallel(ctx, tasks, numWorkers, func(task TableTask) Result[TableSyncInfo] {
 		return SyncTableOptimized(ctx, remoteDialect, localDialect, remoteDB, localDB, task.Schema, task.Table, task.Filter, batchSize)
 	})
 }
 
-// ProcessParallel es un worker pool genérico que procesa items de tipo T y devuelve resultados de tipo R.
+// ProcessParallel is a generic worker pool that processes items of type T and returns results of type R.
 func ProcessParallel[T, R any](ctx context.Context, items []T, numWorkers int, fn func(T) R) []R {
 	if len(items) == 0 {
 		return nil
@@ -256,7 +255,7 @@ func ProcessParallel[T, R any](ctx context.Context, items []T, numWorkers int, f
 	resultChan := make(chan R, len(items))
 	var wg sync.WaitGroup
 
-	// Iniciar workers
+	// Start workers
 	for i := 0; i < numWorkers; i++ {
 		wg.Add(1)
 		go func() {
@@ -271,7 +270,7 @@ func ProcessParallel[T, R any](ctx context.Context, items []T, numWorkers int, f
 		}()
 	}
 
-	// Enviar items
+	// Send items
 	go func() {
 		defer close(taskChan)
 		for _, item := range items {
@@ -283,13 +282,13 @@ func ProcessParallel[T, R any](ctx context.Context, items []T, numWorkers int, f
 		}
 	}()
 
-	// Esperar y cerrar resultChan
+	// Wait and close resultChan
 	go func() {
 		wg.Wait()
 		close(resultChan)
 	}()
 
-	// Recolectar resultados
+	// Collect results
 	results := make([]R, 0, len(items))
 	for {
 		select {
@@ -299,7 +298,7 @@ func ProcessParallel[T, R any](ctx context.Context, items []T, numWorkers int, f
 			}
 			results = append(results, r)
 		case <-ctx.Done():
-			// Retornar resultados parciales si el contexto se cancela
+			// Return partial results if the context is canceled
 			return results
 		}
 	}

@@ -4,7 +4,7 @@ import (
 	"fmt"
 )
 
-// MySQLDialect implementa la interfaz para MySQL.
+// MySQLDialect implements the interface for MySQL.
 type MySQLDialect struct{}
 
 func (d MySQLDialect) Name() string       { return "mysql" }
@@ -18,7 +18,7 @@ func (d MySQLDialect) GetDSN(c ConnectionConfig) string {
 }
 
 func (d MySQLDialect) GetTablesQuery(schema string) (string, []any) {
-	// En MySQL 'schema' suele ser el nombre de la BD
+	// In MySQL, 'schema' is usually the DB name
 	query := `
 		SELECT table_name 
 		FROM information_schema.tables 
@@ -34,11 +34,11 @@ func (d MySQLDialect) Placeholder(i int) string {
 }
 
 func (d MySQLDialect) OnConflictSuffix() string {
-	// MySQL usa INSERT IGNORE o ON DUPLICATE KEY UPDATE.
-	// Para hacerlo similar a DO NOTHING, INSERT IGNORE es preferible, 
-	// pero OnConflictSuffix se concatena al final del query construido.
-	// INSERT IGNORE se pone al principio. Para mantener la estructura build query:
-	return " ON DUPLICATE KEY UPDATE id=id" // Hack común si hay PK numérica
+	// MySQL uses INSERT IGNORE or ON DUPLICATE KEY UPDATE.
+	// To make it similar to DO NOTHING, INSERT IGNORE is preferable, 
+	// but OnConflictSuffix is concatenated at the end of the built query.
+	// INSERT IGNORE is placed at the beginning. To keep the query building structure:
+	return " ON DUPLICATE KEY UPDATE id=id" // Common hack if there is a numeric PK
 }
 
 func (d MySQLDialect) QuoteIdentifier(name string) string {

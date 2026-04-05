@@ -3,7 +3,7 @@ version: "3.9"
 services:
   db:
     image: postgres:16
-    container_name: my_postgres
+    container_name: hydrasync_db
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
@@ -19,7 +19,7 @@ services:
 
   adminer:
     image: adminer:latest
-    container_name: my_adminer
+    container_name: hydrasync_adminer
     restart: unless-stopped
     networks:
       - isurgob_net
@@ -30,7 +30,7 @@ services:
 
   go-app:
     image: golang:1.22
-    container_name: go_sync_app
+    container_name: hydrasync_app
     working_dir: /app
     ports:
       - "8081:8081"

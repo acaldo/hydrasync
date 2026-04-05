@@ -4,19 +4,19 @@ import (
 	"context"
 	"fmt"
 
-	"db-sync/internal/config"
-	"db-sync/internal/db"
-	"db-sync/internal/logger"
-	"db-sync/internal/repository"
+	"hydrasync/internal/config"
+	"hydrasync/internal/db"
+	"hydrasync/internal/logger"
+	"hydrasync/internal/repository"
 )
 
-// SyncService implementa la lógica de sincronización.
+// SyncService implements the synchronization logic.
 type SyncService struct {
 	dbManager db.DBManager
 	cfg       *config.Config
 }
 
-// NewSyncService crea una nueva instancia de SyncService.
+// NewSyncService creates a new instance of SyncService.
 func NewSyncService(dbManager db.DBManager, cfg *config.Config) *SyncService {
 	return &SyncService{
 		dbManager: dbManager,
@@ -24,41 +24,41 @@ func NewSyncService(dbManager db.DBManager, cfg *config.Config) *SyncService {
 	}
 }
 
-// Sync ejecuta la sincronización de un schema basándose en la configuración YAML.
+// Sync executes the synchronization of a schema based on the YAML configuration.
 func (s *SyncService) Sync(ctx context.Context, schema string, tableName string) (string, error) {
 	log := logger.WithName("sync").WithValues("schema", schema)
 	if tableName != "" {
 		log = log.WithValues("table", tableName)
 	}
 
-	// Obtener configuración del schema
+	// Get schema configuration
 	schemaConfig, ok := s.cfg.GetSchemaConfig(schema)
 	if !ok {
-		err := fmt.Errorf("schema '%s' no configurado en config.yml", schema)
-		log.Error(err, "Schema no encontrado")
+		err := fmt.Errorf("schema '%s' not configured in config.yml", schema)
+		log.Error(err, "Schema not found")
 		return "", err
 	}
 
-	// Verificar conexiones
+	// Verify connections
 	if err := s.dbManager.Remote().PingContext(ctx); err != nil {
-		log.Error(err, "No se pudo conectar a BD remota")
-		return "", fmt.Errorf("no se pudo conectar a BD remota: %w", err)
+		log.Error(err, "Could not connect to remote DB")
+		return "", fmt.Errorf("could not connect to remote DB: %w", err)
 	}
 	if err := s.dbManager.Local().PingContext(ctx); err != nil {
-		log.Error(err, "No se pudo conectar a BD local")
-		return "", fmt.Errorf("no se pudo conectar a BD local: %w", err)
+		log.Error(err, "Could not connect to local DB")
+		return "", fmt.Errorf("could not connect to local DB: %w", err)
 	}
 
-	log.Info("Conexiones verificadas")
+	log.Info("Connections verified")
 
-	// Obtener lista de tablas del schema
+	// Get table list from schema
 	tables, err := repository.GetSchemaTables(ctx, s.dbManager.RemoteDialect(), s.dbManager.Remote(), schema)
 	if err != nil {
-		log.Error(err, "Error obteniendo tablas")
-		return "", fmt.Errorf("error obteniendo tablas: %w", err)
+		log.Error(err, "Error retrieving tables")
+		return "", fmt.Errorf("error retrieving tables: %w", err)
 	}
 
-	// Si se especificó una tabla, filtrar la lista
+	// If a table was specified, filter the list
 	if tableName != "" {
 		found := false
 		for _, t := range tables {
@@ -68,22 +68,22 @@ func (s *SyncService) Sync(ctx context.Context, schema string, tableName string)
 			}
 		}
 		if !found {
-			err := fmt.Errorf("la tabla '%s' no existe en el schema '%s'", tableName, schema)
-			log.Error(err, "Tabla no encontrada")
+			err := fmt.Errorf("table '%s' does not exist in schema '%s'", tableName, schema)
+			log.Error(err, "Table not found")
 			return "", err
 		}
 		tables = []string{tableName}
 	}
 
-	// Construir tareas de sincronización
+	// Build synchronization tasks
 	var tasks []repository.TableTask
 	var skippedTables []string
 
 	for _, table := range tables {
-		// Verificar si la tabla está excluida
+		// Check if table is excluded
 		if schemaConfig.IsTableExcluded(table) {
 			skippedTables = append(skippedTables, table)
-			log.V(1).Info("Tabla ignorada", "table", table)
+			log.V(1).Info("Table skipped", "table", table)
 			continue
 		}
 
@@ -94,12 +94,12 @@ func (s *SyncService) Sync(ctx context.Context, schema string, tableName string)
 		})
 	}
 
-	log.Info("Iniciando sincronización", "tablas", len(tasks), "ignoradas", len(skippedTables))
+	log.Info("Starting synchronization", "tables", len(tasks), "skipped", len(skippedTables))
 
-	// Sincronizar en paralelo con workers usando dialectos
+	// Synchronize in parallel with workers using dialects
 	results := repository.SyncTablesParallel(ctx, s.dbManager.RemoteDialect(), s.dbManager.LocalDialect(), s.dbManager.Remote(), s.dbManager.Local(), tasks, 0, s.cfg.GetBatchSize())
 
-	// Procesar resultados
+	// Process results
 	var syncedCount, errorCount, totalRows int
 	var errors []string
 
@@ -107,21 +107,21 @@ func (s *SyncService) Sync(ctx context.Context, schema string, tableName string)
 		if r.Error != nil {
 			errorCount++
 			errors = append(errors, fmt.Sprintf("%s: %v", r.Value.Table, r.Error))
-			log.Error(r.Error, "Error en tabla", "table", r.Value.Table)
+			log.Error(r.Error, "Error in table", "table", r.Value.Table)
 		} else {
 			syncedCount++
 			totalRows += r.Value.RowCount
 		}
 	}
 
-	result := fmt.Sprintf("Sincronizadas: %d tablas (%d filas), Ignoradas: %d, Errores: %d",
+	result := fmt.Sprintf("Synchronized: %d tables (%d rows), Skipped: %d, Errors: %d",
 		syncedCount, totalRows, len(skippedTables), errorCount)
 
 	if errorCount > 0 {
-		log.Error(fmt.Errorf("%d errores", errorCount), "Sincronización con errores", "errors", errors)
-		return result, fmt.Errorf("errores: %v", errors)
+		log.Error(fmt.Errorf("%d errors", errorCount), "Synchronization completed with errors", "errors", errors)
+		return result, fmt.Errorf("errors: %v", errors)
 	}
 
-	log.Info("Sincronización completada", "tablas", syncedCount, "filas", totalRows)
+	log.Info("Synchronization completed", "tables", syncedCount, "rows", totalRows)
 	return result, nil
 }
